@@ -54,30 +54,27 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 // ---- renderer, light, room
 const stage = $('stage'), canvas = $('view');
 const r = new T.WebGLRenderer({ canvas, antialias: true });
-r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
-const GROUND = 0x211e2b, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // the room is dark; the lamp lights the model
+r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .8; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+const GROUND = 0x8fb4b1, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // daylight on one calm colour, like a product photo: the white teeth are the brightest thing in the picture
 const scene = new T.Scene();
-{ // what the steel reflects: a dim room with a wide lamp overhead, a strip of window to one side and the pale model below. Bright against dark is what makes steel look like steel.
-  const env = new T.Scene(); env.background = new T.Color(0x4a4656);
+{ // what the wet teeth and the steel reflect: a bright lamp overhead, a tall window to the left, a warm strip to the right, and dark shapes between them.
+  // Bright next to dark is what makes steel look like steel and enamel look wet.
+  const env = new T.Scene(); env.background = new T.Color(0x5d686a);
   const panel = (w, h, col, x, y, z, rx, ry) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide })); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); env.add(m); };
-  panel(220, 150, 0xffffff, 0, 150, 20, Math.PI / 2, 0); panel(60, 240, 0xdde6ff, -190, 40, 0, 0, Math.PI / 2); panel(40, 200, 0xfff0dc, 190, 60, -60, 0, Math.PI / 2); panel(500, 500, 0xcfc8bd, 0, -70, 0, -Math.PI / 2, 0); panel(300, 120, 0x15131b, 0, 20, -220, 0, 0);
-  scene.environment = new T.PMREMGenerator(r).fromScene(env, .02).texture;
+  const hot = new T.Color(2.4, 2.4, 2.4), warm = new T.Color(1.9, 1.7, 1.45), dark = 0x445456;
+  panel(200, 130, hot, 0, 160, 30, Math.PI / 2, 0); panel(70, 240, hot, -200, 60, 40, 0, Math.PI / 2); panel(40, 200, warm, 200, 60, -60, 0, Math.PI / 2);
+  panel(300, 120, dark, 0, 20, -220, 0, 0); panel(90, 260, dark, -200, 60, -110, 0, Math.PI / 2); panel(110, 260, dark, 200, 60, 90, 0, Math.PI / 2); panel(260, 110, dark, 0, 30, 230, 0, 0);
+  scene.environment = new T.PMREMGenerator(r).fromScene(env, .03).texture;
 }
-scene.add(new T.HemisphereLight(0xe4e9ff, 0x5d566c, .3));
-const sun = new T.DirectionalLight(0xfff1dc, .8); sun.castShadow = true;  // the lamp; it turns with you, so every place is lit the same way
+scene.add(new T.HemisphereLight(0xffffff, 0x5f8f8d, .34));
+const sun = new T.DirectionalLight(0xfff6ea, 1.25); sun.castShadow = true;  // the lamp; it turns with you, so every place is lit the same way
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 10, far: 420 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .4;
-const fill = new T.DirectionalLight(0xdfe6ff, .34);  // a second lamp from behind, for the back of the teeth
+const fill = new T.DirectionalLight(0xdfe6ff, .25);  // a second lamp from behind, for the back of the teeth
 scene.add(sun, sun.target, fill, fill.target);
-const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.ShadowMaterial({ color: 0x000000, opacity: .45 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -15.3; floor.receiveShadow = true; scene.add(floor);
-{ // the table: a pool of lamp light that fades into the dark room
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
-  g.addColorStop(0, 'rgba(150,146,170,.34)'); g.addColorStop(.45, 'rgba(110,106,130,.16)'); g.addColorStop(1, 'rgba(60,56,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const pool = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -15.35, 5); pool.renderOrder = -1; pool.name = 'pool'; scene.add(pool); }
-
-const room = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'), rr = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); }; x.fillStyle = '#211e2b'; x.fillRect(0, 0, 1024, 512);
-  const TINT = ['255,236,210', '205,218,255', '150,122,236', '255,244,230'];
-  for (let i = 0; i < 46; i++) { const u = rr(i, 1) * 1024, v = 268 + rr(i, 2) * 150, rad = 9 + rr(i, 3) * 30, al = .05 + rr(i, 4) * .13, t = TINT[i % 4];
-    for (const du of [-1024, 0, 1024]) { const g = x.createRadialGradient(u + du, v, 0, u + du, v, rad); g.addColorStop(0, 'rgba(' + t + ',' + al + ')'); g.addColorStop(.62, 'rgba(' + t + ',' + al * .8 + ')'); g.addColorStop(1, 'rgba(' + t + ',0)'); x.fillStyle = g; x.fillRect(u + du - rad, v - rad, rad * 2, rad * 2); } }
+const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.ShadowMaterial({ color: 0x12302f, opacity: .42 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -15.3; floor.receiveShadow = true; scene.add(floor);
+// the backdrop: one colour, a little lighter where the table meets the wall, as on a photographer's paper roll
+const room = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 512; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
+  g.addColorStop(0, '#6f9c9a'); g.addColorStop(.42, '#8fb4b1'); g.addColorStop(.56, '#a9c8c4'); g.addColorStop(.7, '#8fb4b1'); g.addColorStop(1, '#6f9c9a'); x.fillStyle = g; x.fillRect(0, 0, 16, 512);
   const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const m = new T.Mesh(new T.SphereGeometry(1300, 48, 24), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, toneMapped: false })); m.renderOrder = -3; scene.add(m); return m; })();
 
 // Two looks for the same model. The usual one is a teaching model: ivory teeth, a soft rose gum, a plaster base.
@@ -94,12 +91,12 @@ const GRIP = [[9.3, 16.3], [17.1, 24.1], [24.9, 31.9], [32.7, 39.7]], gripRelief
   return k * (1 - Math.max(tri(x + y), tri(x - y))) * .9 + (1 - k) * (.45 + .1 * rnd2(7, Math.floor(v * 1024))); });
 const CAST = new URLSearchParams(location.search).has('plaster');
 const plaster = new T.MeshStandardMaterial({ color: 0xf1ede4, roughness: .95, metalness: 0, envMapIntensity: .22, vertexColors: true });
-const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xefe4cc, roughness: .3, metalness: 0, clearcoat: .6, clearcoatRoughness: .14, envMapIntensity: .5, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
-const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe2848f, roughness: .46, metalness: 0, envMapIntensity: .42, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .45, clearcoatRoughness: .22 });  // gum is wet: a thin clear coat over the dimples
+const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xefe4cc, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
+const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe2848f, roughness: .3, metalness: 0, envMapIntensity: .6, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .7, clearcoatRoughness: .18 });  // gum is wet: a thin clear coat over the dimples
 const steel = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .2, metalness: 1, envMapIntensity: 1.15 });
 const grip = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .3, metalness: 1, envMapIntensity: 1.1, bumpMap: gripRelief, bumpScale: .3 });
 const markMat = new T.MeshStandardMaterial({ color: 0x1b1922, roughness: .5, metalness: .2, envMapIntensity: .5 });
-const trayMat = new T.MeshStandardMaterial({ color: 0x484a56, roughness: .5, metalness: 1, envMapIntensity: .55 });
+const trayMat = new T.MeshStandardMaterial({ color: 0x5f8f8d, roughness: .42, metalness: 0, envMapIntensity: .55 });
 const rubber = new T.MeshStandardMaterial({ color: 0x8fb8c9, roughness: .7, envMapIntensity: .4 });
 // every tool has a ring of its own colour on the handle, the way practices mark their instruments
 const RING = { probe: 0xf3f1ea, scaler: 0x6536d6, polisher: 0x4fa3b8, spray: 0x3d6fd6 }, ringMats = {}; for (const k in RING) ringMats[k] = new T.MeshStandardMaterial({ color: RING[k], roughness: .55, envMapIntensity: .5 });
@@ -126,8 +123,8 @@ const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, 
 // It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has, and a calm tongue. No cheeks, no lips, nothing dark.
 // Add ?model to the address for the plaster model of the lower jaw alone, as the game looked before.
 const REAL = !CAST && !new URLSearchParams(location.search).has('model');
-const bodyMat = new T.MeshPhysicalMaterial({ color: 0xe9a0a6, roughness: .5, metalness: 0, clearcoat: .3, clearcoatRoughness: .3, envMapIntensity: .35, vertexColors: true });
-const tongueMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .5, metalness: 0, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .3, vertexColors: true, bumpMap: gumRelief, bumpScale: .1 });
+const bodyMat = new T.MeshPhysicalMaterial({ color: 0xf3c4c6, roughness: .38, metalness: 0, clearcoat: .3, clearcoatRoughness: .3, envMapIntensity: .5, vertexColors: true });
+const tongueMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .5, metalness: 0, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .45, vertexColors: true, bumpMap: gumRelief, bumpScale: .1 });
 // when you work on the tongue side with the mirror you look down from above, and the upper jaw would be in the way: it fades out for that
 const enamelUp = enamel.clone(), gumUp = gumMat.clone(), bodyUp = bodyMat.clone(); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = true; let upShow = 0;
 // the upper jaw turns around a hinge behind the back teeth, where a jaw really turns, so it can open further and come back
@@ -251,7 +248,7 @@ function rain(dt) { let live = false; for (let k = 0; k < DROPS; k++) { const d 
     if (d.hit > 0) { d.hit -= dt; if (d.hit <= 0) d.vel.copy(d.out).multiplyScalar(2 + Math.random() * 7).add(dv.set(Math.random() - .5, Math.random() * .5, Math.random() - .5).multiplyScalar(11)); } else d.vel.y -= 75 * dt;
     dropAt[i] += d.vel.x * dt; dropAt[i + 1] += d.vel.y * dt; dropAt[i + 2] += d.vel.z * dt; if (d.life <= 0) dropAt[i + 1] = 9999; }
   if (live) dropGeo.attributes.position.needsUpdate = true; }
-const ringMat = new T.MeshBasicMaterial({ color: 0x24133d, transparent: true, opacity: 0, depthTest: false });
+const ringMat = new T.MeshBasicMaterial({ color: 0x12302f, transparent: true, opacity: 0, depthTest: false });
 const ring = new T.Mesh(new T.TorusGeometry(1, .16, 8, 40), ringMat); ring.renderOrder = 5; scene.add(ring);
 
 // ---- the tartar, shown in the violet of plaque-staining dye. Most of it you can see. Some sits at the gum edge and stays hidden until the probe finds it.
