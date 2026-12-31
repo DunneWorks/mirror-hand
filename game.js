@@ -53,9 +53,7 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 
 // ---- renderer, light, room
 const stage = $('stage'), canvas = $('view');
-// ?xr in the address switches on a first, untested step toward headsets and AR: looking at the mouth in your room. See the end of this file.
-const XR = new URLSearchParams(location.search).has('xr') && !!navigator.xr;
-const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: XR });
+const r = new T.WebGLRenderer({ canvas, antialias: true });
 r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
 const GROUND = 0x211e2b, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // the room is dark; the lamp lights the model
 const scene = new T.Scene();
@@ -819,24 +817,7 @@ function frame(now) {
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
   draw();
 }
-let xrOn = false;
-function loop(now) { if (!xrOn) frame(now); requestAnimationFrame(loop); }
-// ---- a first step toward AR and headsets, only with ?xr in the address and only where the browser can do it.
-// It shows the mouth of the patient you picked in your room, four times life size, half a metre in front of you, and you can walk around it.
-// It is for looking only: there is no way to work on the teeth in it yet. Nobody has tried it on a headset or a phone; it was written from the WebXR documentation.
-if (XR) (async () => {
-  const can = async m => { try { return await navigator.xr.isSessionSupported(m); } catch (e) { return false; } };
-  const mode = await can('immersive-ar') ? 'immersive-ar' : await can('immersive-vr') ? 'immersive-vr' : null; if (!mode) return;
-  const b = document.createElement('button'); b.type = 'button'; b.id = 'xr'; b.textContent = mode === 'immersive-ar' ? 'See this mouth in your room' : 'See this mouth in your headset'; document.querySelector('#start .fine').appendChild(b);
-  const dolly = new T.Group(), SCALE = 250, near = cam.near, far = cam.far;   // 1 metre in your room is 250 mm of the model, so the mouth is four times life size
-  dolly.scale.setScalar(SCALE); dolly.position.set(0, 14 + .3 * SCALE, 14 + .5 * SCALE); scene.add(dolly);
-  b.addEventListener('click', async () => { if (xrOn || !intro) return;
-    try { const session = await navigator.xr.requestSession(mode); r.xr.enabled = true; r.xr.setReferenceSpaceType('local'); await r.xr.setSession(session);
-      xrOn = true; dolly.add(cam); cam.near = .02; cam.far = 20; cam.updateProjectionMatrix(); room.visible = false; if (mode === 'immersive-ar') r.setClearColor(0x000000, 0);
-      r.setAnimationLoop(now => { room.visible = false; frame(now); });
-      session.addEventListener('end', () => { r.setAnimationLoop(null); r.xr.enabled = false; xrOn = false; scene.add(cam); cam.near = near; cam.far = far; cam.updateProjectionMatrix(); room.visible = true; r.setClearColor(GROUND, 1); fit(); });
-    } catch (e) { toast('This did not start here.', 2400); } });
-})();
+function loop(now) { frame(now); requestAnimationFrame(loop); }
 // you come back to the patient you were in the middle of; otherwise to the first one whose mouth is not healthy yet
 { let n = CASES.findIndex((c, i) => mid(i + 1)); if (n < 0) n = played() ? CASES.findIndex((c, i) => record[i] !== 2) : 0; sel = Math.max(0, n) + 1; }
 sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);

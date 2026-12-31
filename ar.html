@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15131b">
+<title>Mirror Hand in your room</title>
+<!--
+  Why this page exists: the owner wants to see the mouth of the game in a real place, on a table or on a training dummy,
+  put where the user says it should be. A first try inside the game ran at a fraction of a picture a second on a mid-range
+  Android phone and put the mouth nowhere useful. So this is a test on its own, kept as light as it can be:
+  no shadows, simple surfaces, a smaller picture, and a counter that shows how many pictures a second the phone manages.
+
+  What you do: open the camera, point at a table or the dummy, tap where the mouth should sit. Then turn, tilt, lift and
+  resize it with the buttons until it fits. Tap again to move it.
+
+  It is a test, not the game: you can look at the mouth, you cannot work on it. A phone cannot find a dummy's mouth by
+  itself in a browser, so the user places it by hand.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: #15131b; color: #fbf8f1; font: 500 17px/1.4 "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #intro { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 30px) 22px calc(env(safe-area-inset-bottom) + 22px); pointer-events: none; }
+  #intro h1 { font: 700 34px/1.05 Optima, Candara, "Gill Sans", "Noto Sans", sans-serif; }
+  #intro p { margin-top: 12px; max-width: 22em; color: rgba(251, 248, 241, .88); text-wrap: pretty; }
+  button { font: 600 17px/1 "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif; border: 0; cursor: pointer; touch-action: manipulation; }
+  #start { pointer-events: auto; width: 100%; height: 56px; border-radius: 28px; background: #fbf8f1; color: #24133d; }
+  #no { font-weight: 600; }
+  #no:empty { display: none; }
+  #ui { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 14px); pointer-events: none; }
+  #ui[hidden], #intro[hidden] { display: none; }
+  .pill { align-self: flex-start; padding: 8px 13px; border-radius: 16px; background: rgba(36, 19, 61, .86); color: #fbf8f1; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  #topRow { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  #tip { max-width: 15em; text-wrap: balance; }
+  #bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; pointer-events: auto; }
+  #bar button { height: 52px; border-radius: 16px; background: rgba(36, 19, 61, .86); color: #fbf8f1; font-size: 15px; }
+  #bar button:active { background: #fbf8f1; color: #24133d; }
+  #bar #exit { background: rgba(251, 248, 241, .92); color: #24133d; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="A model of a mouth: upper and lower teeth in pink gum."></canvas>
+
+<section id="intro">
+  <div>
+    <h1>Mirror Hand in your room</h1>
+    <p>This is a test, not the game. It puts the mouth where you tap, on a table or on a training dummy, so we can see how it looks there and whether your phone keeps up.</p>
+    <p id="no"></p>
+  </div>
+  <button type="button" id="start">Open the camera</button>
+</section>
+
+<section id="ui" hidden>
+  <div id="topRow">
+    <p class="pill" id="tip">Point at a table or the dummy and tap where the mouth should sit.</p>
+    <p class="pill" id="fps"></p>
+  </div>
+  <div id="bar">
+    <button type="button" id="size">Life size</button>
+    <button type="button" id="turn">Turn</button>
+    <button type="button" id="tilt">Tilt back</button>
+    <button type="button" id="up">Up</button>
+    <button type="button" id="down">Down</button>
+    <button type="button" id="exit">Close</button>
+  </div>
+</section>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script>
+(async () => {
+  const T = THREE, $ = id => document.getElementById(id), say = (id, t) => { $(id).textContent = t; };
+  const canvas = $('view');
+  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0x15131b, 1);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, .01, 20);
+  scene.add(new T.HemisphereLight(0xffffff, 0x9a8f96, .95)); const sun = new T.DirectionalLight(0xfff4e6, .55); sun.position.set(.3, 1, .6); scene.add(sun);
+
+  // ---- the mouth: the same two files the game uses, in simple surfaces that cost a phone little. The soft shadow is painted into the model, so it needs no shadow from a lamp.
+  const MAT = { enamel: 0xf4eddc, gum: 0xe2848f, body: 0xe9a0a6, plaster: 0xe9a0a6, tongue: 0xffffff }, mats = {};
+  const matOf = name => mats[name] || (mats[name] = new T.MeshLambertMaterial({ color: MAT[name] === undefined ? 0xe9a0a6 : MAT[name], vertexColors: true }));
+  const load = url => new Promise((ok, no) => new T.GLTFLoader().load(url, ok, undefined, no));
+  const mouth = new T.Group(), turned = new T.Group(), model = new T.Group(); mouth.add(turned); turned.add(model); scene.add(mouth);
+  model.scale.setScalar(.001); model.position.set(0, .014, -.015);   // the files are in millimetres; the underside of the lower jaw sits on the spot you tapped
+  try {
+    const [jaw, rest] = await Promise.all([load('model/jaw.glb?v=1'), load('model/mouth.glb?v=5')]);
+    for (const file of [jaw, rest]) for (const o of file.scene.children.slice()) { if (!o.isMesh || !/^(tooth|gum|base|up_|tongue)/.test(o.name)) continue; o.material = matOf(o.material.name); model.add(o); }
+  } catch (e) { say('no', 'The model of the mouth did not load. Check your connection and open the page again.'); $('start').hidden = true; return; }
+
+  // where the mouth would go: a ring on the surface the phone has found
+  const ring = new T.Mesh(new T.RingGeometry(.03, .036, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xfbf8f1 })); ring.matrixAutoUpdate = false; ring.visible = false; scene.add(ring);
+
+  // ---- before the camera is open: the mouth on a plain ground, so you see it loaded
+  function preview() { const w = innerWidth, h = innerHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.set(0, .26, .46); cam.lookAt(0, .115, 0); r.render(scene, cam); }
+  preview(); addEventListener('resize', () => { if (!r.xr.isPresenting) preview(); });
+
+  const can = navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+  if (!can) { say('no', 'This browser cannot open the camera for this. It needs Chrome on an Android phone that has Google Play Services for AR.'); $('start').hidden = true; return; }
+
+  // ---- with the camera open
+  const SIZES = [[1, 'Life size'], [2, 'Twice life size'], [4, 'Four times']]; let size = 0, placed = false, hit = null, source = null, session = null;
+  const eye = new T.Vector3(), spot = new T.Vector3(), q = new T.Quaternion(), s3 = new T.Vector3();
+  function put(p) {   // set the mouth down at p, front teeth toward you
+    eye.setFromMatrixPosition(r.xr.getCamera(cam).matrixWorld); mouth.position.copy(p); mouth.rotation.set(0, Math.atan2(eye.x - p.x, eye.z - p.z), 0); mouth.visible = true; placed = true;
+    say('tip', 'Tap again to move it. The buttons turn, tilt, lift and resize it.');
+  }
+  function tap() {
+    if (hit) return put(spot.setFromMatrixPosition(hit));
+    // no surface found, as on a dummy's face: put it 40 cm in front of the phone, a little below it
+    const c = r.xr.getCamera(cam); eye.setFromMatrixPosition(c.matrixWorld); c.matrixWorld.decompose(spot, q, s3); put(spot.set(0, 0, -1).applyQuaternion(q).multiplyScalar(.4).add(eye).add(new T.Vector3(0, -.06, 0)));
+  }
+  $('bar').addEventListener('beforexrselect', e => e.preventDefault());   // a tap on a button is not a tap on the room
+  $('size').addEventListener('click', () => { size = (size + 1) % SIZES.length; mouth.scale.setScalar(SIZES[size][0]); say('size', SIZES[size][1]); });
+  $('turn').addEventListener('click', () => { mouth.rotation.y += Math.PI / 8; });
+  $('tilt').addEventListener('click', () => { turned.rotation.x = turned.rotation.x <= -Math.PI / 2 + .01 ? 0 : turned.rotation.x - Math.PI / 12; });   // a dummy lies back, so the mouth has to lean back with it
+  $('up').addEventListener('click', () => { mouth.position.y += .01; });
+  $('down').addEventListener('click', () => { mouth.position.y -= .01; });
+  $('exit').addEventListener('click', () => { if (session) session.end(); });
+
+  $('start').addEventListener('click', async () => {
+    try { session = await navigator.xr.requestSession('immersive-ar', { optionalFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: $('ui') } }); }
+    catch (e) { return say('no', 'The camera did not open. If the phone asked for the camera, allow it and tap again.'); }
+    $('intro').hidden = true; $('ui').hidden = false; mouth.visible = false; placed = false; hit = null; ring.visible = false; r.setClearColor(0x000000, 0);
+    r.xr.enabled = true; r.xr.setReferenceSpaceType('local'); r.xr.setFramebufferScaleFactor(.75); await r.xr.setSession(session);
+    try { source = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }); } catch (e) { source = null; say('tip', 'Tap, and the mouth appears in front of the phone.'); }
+    session.addEventListener('select', tap);
+    session.addEventListener('end', () => { r.setAnimationLoop(null); r.xr.enabled = false; session = null; source = null; ring.visible = false; mouth.visible = true; mouth.position.set(0, 0, 0); mouth.rotation.set(0, 0, 0); r.setClearColor(0x15131b, 1); $('ui').hidden = true; $('intro').hidden = false; preview(); });
+    let n = 0, since = performance.now();
+    r.setAnimationLoop((now, frame) => {
+      if (frame && source) { const res = frame.getHitTestResults(source), pose = res.length ? res[0].getPose(r.xr.getReferenceSpace()) : null; if (pose) { hit = hit || new T.Matrix4(); hit.fromArray(pose.transform.matrix); ring.matrix.copy(hit); ring.visible = true; } else { hit = null; ring.visible = false; } }
+      r.render(scene, cam);
+      n++; if (now - since >= 1000) { say('fps', Math.round(n * 1000 / (now - since)) + ' pictures a second'); n = 0; since = now; }
+    });
+  });
+})();
+</script>
+</body>
+</html>
