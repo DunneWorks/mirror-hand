@@ -14,7 +14,7 @@ You start in a waiting room with eight patients. Each one says a sentence about 
 
 Then you clean. The booked time runs on a clock, because in a practice time is money. When it runs out the visit ends with what you got done, and what stayed on is there again in six months. Tartar comes in three shapes: specks on the face of a tooth, wedges pressed into the gap between two teeth, and thick dark ledges along the gum line at the back and behind the front teeth, which come off in two pulls.
 
-Changing tools takes a moment, as it does at the chair: your hand is empty while you put one down and pick up the next, and the booked time runs on. After the very first visit the game no longer hands you a tool when you lean in, so which tool you take and when is your call. The report says how often you changed.
+A hard flick past the biting edge takes the tool over the teeth to their other side, from the cheek side to the tongue side and back. Changing tools takes a moment, as it does at the chair: your hand is empty while you put one down and pick up the next, and the booked time runs on. After the very first visit the game no longer hands you a tool when you lean in, so which tool you take and when is your call. The report says how often you changed.
 
 Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
 
