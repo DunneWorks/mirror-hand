@@ -10,7 +10,7 @@ It is a game, not dental advice. The mouths, the patients and all the numbers in
 
 ## How a game goes
 
-The first time, one patient is waiting and you start. After that the game opens on today's patients: a page from an appointment book with eight people, a time each, and how each mouth stands. The top line says who is next, so coming back never starts with a search. A tap on a line opens that patient's card: their name and age, a line about their life, what they say, and their mouth on the tray above it. Before you call a patient in you get a short briefing: when their last cleaning was, what shows at first sight, and how long the visit is booked for. The names, ages and lives are made up; none is a real person.
+The game opens on a mouth, and on nothing that covers it. The mouth of the patient you are looking at fills the screen, and their name, what they say, a line about their life and where their visits stand are written on the room itself, with one button to call them in. A swipe, the arrows at the sides or the eight short marks under the button turn to another patient; a green mark is a healthy mouth. Coming back, the game opens on the patient who is next for you, so it never starts with a search. What the mouth looks like is not written down, because you can see it. The names, ages and lives are made up; none is a real person.
 
 When you call a patient in, the upper jaw comes down into place and you look into an open mouth: lower teeth, a tongue, upper teeth above. With the mirror you look down from above, so the upper jaw lifts out of the way again.
 
@@ -20,7 +20,7 @@ A hard flick past the biting edge takes the tool over the teeth to their other s
 
 Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
 
-"Your progress" under today's patients is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
+"Your progress" at the top right of the start screen (it reads "3 of 8 healthy" once a mouth is healthy) is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
 
 The clock can be switched off on the start screen ("Play without a clock").
 

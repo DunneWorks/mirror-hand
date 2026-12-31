@@ -411,7 +411,7 @@ const tip = { s: 0, y: 9 }, did = {}, seen = new Set();
 let patient = 1, visit = 1, place = null, view = 'over', kind = 'scaler', nicks = 0, extra = 0, tLeft = TUNE.chair, running = false, ended = false, armed = true, mirrorPath = 0, ringLife = 0, toastTimer = 0, cardTimer = 0, press = 0;
 // ---- the journey: a start screen, a first visit that shows you the moves, patients who each bring something of their own, and a record of the mouths you got healthy
 // record: for each patient you have seen through, how the mouth ended (2 healthy, 1 better, 0 no better). files: where each patient is in their three visits.
-let intro = true, record = [], files = {}, log = [], visits = [], carding = false, back = true, calm = false, booked = 300, sel = 1, unlocked = new URLSearchParams(location.search).has('open');
+let intro = true, record = [], files = {}, log = [], visits = [], calm = false, booked = 300, sel = 1, unlocked = new URLSearchParams(location.search).has('open');
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.record')); if (Array.isArray(q)) record = q.slice(0, CASES.length); } catch (e) {}
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.files')); if (q && typeof q === 'object') files = q; else { const f = JSON.parse(localStorage.getItem('mirrorhand.file')); if (f && f.patient >= 1 && f.patient <= CASES.length) files[f.patient] = f; } } catch (e) {}
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.book')); if (Array.isArray(q)) visits = q.slice(-240); } catch (e) {}
@@ -674,7 +674,7 @@ const showFinger = e => { finger.hidden = false; finger.style.transform = 'trans
 addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pid = e.pointerId; lx = sx = e.clientX; ly = e.clientY; past = 0; flickOk = true; crossed = false; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (tk >= 1 && !intro) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
-const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; carding = true; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
+const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
 for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => { wake(); takeTool(b.dataset.tool); });
@@ -715,43 +715,35 @@ function seat(p) {   // put this patient in the chair, at the visit their file s
 function pick(p, push) { if (push && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinV = push * 4.4; sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); for (const c of chips) c.pop = 0; startScreen(); }
 // who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
 function nextUp() { for (let i = 1; i <= CASES.length; i++) if (mid(i)) return i; for (let i = 1; i <= CASES.length; i++) if (record[i - 1] !== 2) return i; return 1; }
-function home() { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; carding = false; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
-// today's patients: one line each. A tap on a line opens that patient's card, with their mouth on the tray above it.
-const rows = CASES.map((c, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<time>' + c.at + '</time><b>' + c.who + ', ' + c.age + '</b><i></i>';
-  b.addEventListener('click', () => { wake(); carding = true; pick(i + 1, i + 1 > sel ? 1 : i + 1 < sel ? -1 : 0); tone(520, 640, .06, .06); }); li.appendChild(b); $('rows').appendChild(li); return b; });
-$('toBook').addEventListener('click', () => { wake(); carding = false; pick(nextUp()); });
+function home() { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
+// the eight patients as short marks under the name. A tap on a mark turns to that patient; so does a swipe, or the arrows at the sides.
+const ticks = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.appendChild(document.createElement('i'));
+  b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1, i + 1 > sel ? 1 : -1); tone(520, 640, .06, .06); } }); $('ticks').appendChild(b); return b; });
+$('prevWho').addEventListener('click', () => { wake(); pick(sel - 1, -1); tone(520, 640, .06, .06); });
+$('nextWho').addEventListener('click', () => { wake(); pick(sel + 1, 1); tone(520, 640, .06, .06); });
 // in the waiting room the model sits in the room that is left between the name above and the patients below, however tall the phone is
 function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = document.querySelector('#start .title').getBoundingClientRect().bottom, b = document.querySelector('#start .foot').getBoundingClientRect().top; if (b <= a) return;
   introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; }
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 function startScreen() {
-  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played(), list = on && !carding, first = firstOf(sel);
-  $('lead').hidden = on; say('rank', on ? rankOf(h)[1] + (h ? ' \u00b7 ' + h + ' of ' + CASES.length + ' mouths healthy' : '') : '');
-  $('book').hidden = !list; $('who').hidden = list; $('toBook').hidden = !on;
-  // the book opens on who is next, so coming back never starts with a search
-  { const n = nextUp(), all = h === CASES.length, what = mid(n) ? (files[n].visit === 2 ? 'second visit' : 'third visit') : seenThrough(record[n - 1]) ? 'another try' : 'first visit';
-    say('bookNext', all ? 'Every mouth in your book is healthy. Anyone can come again.' : (back ? 'Welcome back. ' : '') + 'Next: ' + nameOf(n) + ', ' + what + '.');
-    rows.forEach((b, i) => { const q = record[i], md = mid(i + 1), nx = !all && i + 1 === n;
-      b.className = (nx ? 'next ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : '');
-      b.lastChild.textContent = (md ? 'Visit ' + files[i + 1].visit + ' of 3' : q === 2 ? 'Healthy \u2713' : q === 1 ? 'Better, not healthy' : q === 0 ? 'No better yet' : 'New') + (nx ? ' \u203a' : ''); }); }
-  say('whoName', c.who + ', ' + c.age); say('whoAbout', c.about);
-  say('whoSays', '\u201c' + c.says + '\u201d');
-  say('whoState', !can ? 'Waiting until ' + firstOf(1) + ' has been in.' : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
-    : o === 2 ? 'A healthy mouth after three visits.' : o === 1 ? 'Better after three visits, but not healthy yet.' : o === 0 ? 'No better after three visits.' : 'New patient. Last cleaning ' + c.last + '.');
+  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played(), first = firstOf(sel), closed = files[sel] && files[sel].closed;
+  $('lead').hidden = on; $('seeProgress').hidden = !on; say('seeProgress', h ? h + ' of ' + CASES.length + ' healthy' : 'Your progress');
+  say('whoName', c.who + ', ' + c.age); say('whoSays', '\u201c' + c.says + '\u201d'); say('whoAbout', c.about);
+  // one line on where this patient stands and how long the visit is booked for. What the mouth looks like is on the screen, so it is not said again.
+  say('whoState', (!can ? 'Waiting until ' + firstOf(1) + ' has been in.' : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
+    : o === 2 ? 'A healthy mouth after three visits.' : o === 1 ? 'Better after three visits, but not healthy yet.' : o === 0 ? 'No better after three visits.' : 'First visit. Last cleaning ' + c.last + '.')
+    + (closed || calm || !can ? '' : ' Booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'));
   $('whoState').className = m ? 'work' : o === 2 ? 'ok' : '';
-  // a short look ahead, so nobody starts blind: what the mouth shows, and how long the visit is booked for
-  { const closed = files[sel] && files[sel].closed, n = new Set(chips.filter(c => c.state === 1 || c.state === -1).map(c => teeth.findIndex(t => Math.abs(c.s - t.s) <= t.w / 2 + .3))).size, r = red.length + sore.length;
-    say('whoSee', closed ? (n ? 'Tartar is still on ' + n + (n === 1 ? ' tooth.' : ' teeth.') : 'Nothing left to do in this mouth.')
-      : n ? 'Tartar shows on ' + n + ' of the 14 lower teeth. ' + (r ? 'The gum is red in places.' : 'The gum looks calm.') : r ? 'No tartar shows, but the gum is red in places.' : 'Nothing shows at first sight.');
-    say('whoTime', closed || calm ? '' : 'The visit is booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'); }
   say('calm', calm ? 'Play with a clock' : 'Play without a clock'); $('sharp').hidden = Q === 2;
   say('go', !can ? 'First, see ' + firstOf(1) : m ? 'Continue with ' + first : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
+  ticks.forEach((b, i) => { const q = record[i], md = mid(i + 1); b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : ''); b.setAttribute('aria-current', String(i + 1 === sel));
+    b.setAttribute('aria-label', CASES[i].who + (q === 2 ? ', healthy mouth' : md ? ', visit ' + files[i + 1].visit + ' of 3' : seenThrough(q) ? ', not healthy yet' : ', new')); });
   $('wipe').hidden = !on; say('wipe', 'Start over'); introFit();
 }
 // ---- your progress: what a student comes back to, and can show a teacher. Everything on it is counted from the visits finished on this device.
 function progress() {
   const n = visits.length, h = healthy(), avg = a => Math.round(a.reduce((x, v) => x + v, 0) / Math.max(1, a.length)), L = [];
-  L.push(n ? n + (n === 1 ? ' visit' : ' visits') + ' finished, ' + h + ' of ' + CASES.length + ' mouths healthy.' : 'No visit is finished yet. This page fills as you work: how clean each visit was, how you used the booked time, and where tartar stayed on.');
+  L.push(n ? rankOf(h)[1] + '. ' + n + (n === 1 ? ' visit' : ' visits') + ' finished, ' + h + ' of ' + CASES.length + ' mouths healthy.' : 'No visit is finished yet. This page fills as you work: how clean each visit was, how you used the booked time, and where tartar stayed on.');
   if (n >= 6) { const a = avg(visits.slice(-3).map(v => v.c)), b = avg(visits.slice(-6, -3).map(v => v.c)); L[0] += ' Your last three visits were ' + a + '% clean on average, the three before ' + b + '%.'; }
   const timed = visits.filter(v => v.s != null && v.b), up = timed.filter(v => v.up).length;
   L.push(timed.length ? 'You used ' + avg(timed.map(v => 100 * v.s / v.b)) + '% of the booked time on average.' + (up ? ' The time ran out in ' + up + ' of ' + timed.length + ' visits.' : ' The time never ran out.') : '');
@@ -768,17 +760,17 @@ $('seeProgress').addEventListener('click', () => { wake(); const p = progress();
 $('progBack').addEventListener('click', () => { $('progress').hidden = true; });
 $('progCopy').addEventListener('click', () => { const p = progress(), text = ['Mirror Hand, my progress', ...p.L.filter(Boolean), ...p.who.map(w => w[0] + ', ' + w[1]), 'These are the game\u2019s own numbers. They are not a grade.'].join('\n');
   const done = ok => say('progCopy', ok ? 'Copied' : 'Could not copy here'); try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); } });
-function begin() { if (!intro || !canPlay(sel)) return; back = false; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
+function begin() { if (!intro || !canPlay(sel)) return; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
   intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = 0; lean = LEAN0; keep(); swing(); hud();
   if (learning() && !seen.size) enter(PLACES[0]); }   // the very first game opens straight on the front teeth: one lump, one tool
 $('go').addEventListener('click', () => { wake(); begin(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
 $('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(); });
-addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; carding = true; pick(sel + d, d); } });
+addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
 $('sharp').addEventListener('click', () => { try { localStorage.removeItem('mirrorhand.q'); } catch (e) {} quality(2); qHold = performance.now() + 2500; qN = qSum = 0; startScreen(); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => { if ($('wipe').textContent === 'Start over') return say('wipe', 'Tap again to erase your patients');
-  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; carding = false; pick(1); });
+  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; pick(1); });
 document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('click', () => advise(b.dataset.advice)));
 
 // ---- every frame
