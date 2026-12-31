@@ -67,6 +67,10 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #tools button.ok::after { content: ""; position: absolute; right: 10px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--paper); }
 #tools #back { flex: 0 0 46px; }
 #tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+/* the tool you are reaching for fills up while your hand is on its way */
+#tools button.taking { background: linear-gradient(to top, var(--paper) 50%, rgba(247, 246, 240, .2) 50%) 0 0 / 100% 200%; color: var(--ink); animation: taking 1.2s linear forwards; }
+@keyframes taking { to { background-position: 0 100%; } }
+@media (prefers-reduced-motion: reduce) { #tools button.taking { animation: none; background: rgba(247, 246, 240, .6); } }
 #tools button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
 .quiet {
   position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; height: 50px; padding: 0 22px; border-radius: 25px; z-index: 2;
