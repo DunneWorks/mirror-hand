@@ -51,6 +51,7 @@ What is made simple on purpose:
 
 - `index.html`, `style.css`, `game.js`: the whole game, plain JavaScript on three.js, no build step.
 - `model/build.py` and `model/tools.py`: make the teeth, gum, base, tray and tools in Blender, and measure the surface the tool tip slides on. Run from this folder with `blender -b --python model/build.py`. It writes `model/jaw.glb` and `model/surface.js`.
+- The picture has three levels, because phones differ a lot. The game times its own pictures and steps a level down by itself when they take too long (a smaller picture, then no cast shadow and no gloss), and remembers that on the device. "Sharper picture" on the start screen goes back up. On a screen that refreshes 120 times a second it draws 60. Add `?fps` to the address to see the pictures a second and the level. None of this has been timed on a real phone.
 - `vendor/`: three.js r147 and its glTF loader (MIT licence, see the notes at the top of those files).
 - `model/mouth.py`: makes the upper jaw and the tongue around that lower jaw. Run it after `build.py` with `blender -b --python model/mouth.py`. It writes `model/mouth.glb` and does not touch the lower jaw or the surface the tip slides on. It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has. A first try with cheeks, lips and a dark throat looked frightening and was thrown out.
 - Add `?model` to the address for the plaster model of the lower jaw alone, and `?plaster` for an all-plaster look.

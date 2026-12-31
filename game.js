@@ -372,6 +372,15 @@ function poseFor(pl, s, out) {  // leaned in on one place, looking at the point 
   out.pos.copy(out.tgt).addScaledVector(e, d); out.yaw = Math.atan2(a.nx, a.nz); out.upp = TUNE.follow * tall / (stage.clientHeight || 600);
 }
 function fit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+// ---- how much one picture may cost. Phones differ a lot, and a game that stutters is no game. So there are three levels, and the game steps down by itself
+// when its own pictures take too long (see loop, at the end). 2: everything. 1: a smaller picture, a smaller shadow, gloss on the teeth only.
+// 0: a still smaller picture, no cast shadow (the soft shadow painted into the model stays), no gloss, no fine relief.
+let Q = 2; try { const v = localStorage.getItem('mirrorhand.q'); if (v === '0' || v === '1') Q = +v; } catch (e) {}
+const GLOSS = [...new Set([enamel, gumMat, bodyMat, tongueMat, enamelUp, gumUp, bodyUp])].filter(m => m.isMeshPhysicalMaterial).map(m => ({ m, cc: m.clearcoat, sh: m.sheen, bump: m.bumpMap, teeth: m === enamel || m === enamelUp }));
+function quality(q) { Q = q; r.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.25, 1.5, 2][q])); fit();
+  r.shadowMap.enabled = sun.castShadow = q > 0; const size = q === 2 ? 1024 : 512; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  for (const g of GLOSS) { g.m.clearcoat = q === 2 || (q === 1 && g.teeth) ? g.cc : 0; g.m.sheen = q === 2 ? g.sh : 0; g.m.bumpMap = q > 0 ? g.bump : null; }
+  rt.setSize([384, 512, 768][q], [384, 512, 768][q]); scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
 new ResizeObserver(fit).observe(stage); fit();
 const tmp = V(), tmp2 = V();
 function draw() {
@@ -735,7 +744,7 @@ function startScreen() {
     say('whoSee', closed ? (n ? 'Tartar is still on ' + n + (n === 1 ? ' tooth.' : ' teeth.') : 'Nothing left to do in this mouth.')
       : n ? 'Tartar shows on ' + n + ' of the 14 lower teeth. ' + (r ? 'The gum is red in places.' : 'The gum looks calm.') : r ? 'No tartar shows, but the gum is red in places.' : 'Nothing shows at first sight.');
     say('whoTime', closed || calm ? '' : 'The visit is booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'); }
-  say('calm', calm ? 'Play with a clock' : 'Play without a clock');
+  say('calm', calm ? 'Play with a clock' : 'Play without a clock'); $('sharp').hidden = Q === 2;
   say('go', !can ? 'First, see ' + firstOf(1) : m ? 'Continue with ' + first : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
   $('wipe').hidden = !on; say('wipe', 'Start over'); introFit();
 }
@@ -766,6 +775,7 @@ $('go').addEventListener('click', () => { wake(); begin(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
 $('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(); });
 addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; carding = true; pick(sel + d, d); } });
+$('sharp').addEventListener('click', () => { try { localStorage.removeItem('mirrorhand.q'); } catch (e) {} quality(2); qHold = performance.now() + 2500; qN = qSum = 0; startScreen(); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => { if ($('wipe').textContent === 'Start over') return say('wipe', 'Tap again to erase your patients');
   try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; carding = false; pick(1); });
@@ -807,7 +817,7 @@ function frame(now) {
   if (press > 0) press = Math.max(0, press - dt * .8);
   // On the start screen the lower jaw lies alone on the tray, so you see the whole of it. When the patient is called in, the upper jaw comes down into place.
   // With the mirror you look down from above, so it lifts out of the way again.
-  if (REAL) { const want = intro || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); upperJaw.rotation.x = -(1 - upShow) * .42; }
+  if (REAL) { const want = intro || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = upShow < .62; upperJaw.rotation.x = -(1 - upShow) * .42; }
   if (past > 0) past *= Math.exp(-dt * 5);
   if (swap > 0) { swap -= dt; if (swap <= 0) { const k = swapTo; setTool(k); tool.visible = view === 'place' && !ended; tone(520, 700, .06, .07); buzz(6); } }
   rain(dt);
@@ -817,13 +827,22 @@ function frame(now) {
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
   draw();
 }
-function loop(now) { frame(now); requestAnimationFrame(loop); }
+// A screen that refreshes 120 times a second would have the phone draw twice as often for nothing, so pictures closer than 10 ms apart are skipped.
+// The game times its own pictures: if fifty of them took longer than 26 ms each on average (under about 38 a second), it steps one level down and remembers that.
+let shown = 0, qHold = performance.now() + 2500, qN = 0, qSum = 0, fpsN = 0, fpsT = 0;
+const fpsEl = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(Object.assign(document.createElement('p'), { className: 'pill', id: 'fps' })) : null;
+document.addEventListener('visibilitychange', () => { qHold = performance.now() + 1500; qN = qSum = 0; });
+function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (gap < 10.5) return; shown = now; frame(now);
+  if (fpsEl) { fpsN++; if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' pictures a second \u00b7 level ' + Q; fpsN = 0; fpsT = now; } }
+  if (now < qHold || Q === 0) return; qSum += Math.min(gap, 1000); qN++;
+  if (qN >= 50 || qSum > 2500) { const each = qSum / qN; qN = qSum = 0; if (each > 26) { quality(each > 80 ? 0 : Q - 1); qHold = now + 2500; try { localStorage.setItem('mirrorhand.q', String(Q)); } catch (e) {} startScreen(); } } }
 // you come back to the patient you were in the middle of; otherwise to the first one whose mouth is not healthy yet
 { let n = CASES.findIndex((c, i) => mid(i + 1)); if (n < 0) n = played() ? CASES.findIndex((c, i) => record[i] !== 2) : 0; sel = Math.max(0, n) + 1; }
+if (Q < 2) quality(Q);
 sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },

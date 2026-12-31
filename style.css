@@ -158,7 +158,8 @@ body.intro .top, body.intro #hint { display: none; }
 #go:active { background: #3a2463; }
 #go:focus-visible { outline-color: var(--dye); }
 #go:disabled { background: rgba(36, 19, 61, .12); color: rgba(36, 19, 61, .74); cursor: default; }
-#calm, #wipe { margin: 0 5px; }
+#calm, #wipe, #sharp { margin: 0 5px; }
+#sharp { padding: 6px 2px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 #calm { padding: 6px 2px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 #wipe { padding: 6px 2px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-height: 699px) { #start { padding-top: calc(env(safe-area-inset-top) + 22px); } #start h1 { font-size: 36px; } #lead { margin-top: 9px; font-size: 15.5px; line-height: 1.35; } #start .foot { gap: 10px; }
@@ -245,3 +246,6 @@ body.intro .top, body.intro #hint { display: none; }
 #progWho li b { font-weight: 600; }
 #progWho li span { display: block; color: rgba(36, 19, 61, .8); font-variant-numeric: tabular-nums; }
 .card button.plain { margin-top: 6px; background: none; color: var(--dye); height: 46px; }
+
+/* ?fps in the address shows how many pictures a second the phone manages, and at which level */
+#fps { position: absolute; left: 50%; translate: -50% 0; top: calc(env(safe-area-inset-top) + 2px); z-index: 9; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
