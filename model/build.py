@@ -47,13 +47,20 @@ def prof(pts):
 
 # ---- the arch the teeth sit on. The same numbers as in game.js: a quarter ellipse each side, then straight back.
 RX, RZ = 25.0, 36.0
-TAB = [(0.0, 0.0)]
-_s, _px, _pz = 0.0, 0.0, RZ
-for _i in range(1, 401):
-    _u = _i / 400 * pi / 2; _x = RX * sin(_u); _z = RZ * cos(_u)
-    _s += hypot(_x - _px, _z - _pz); TAB.append((_u, _s)); _px, _pz = _x, _z
-ARC = TAB[400][1]
-_TS = [t[1] for t in TAB]
+TAB, ARC, _TS = [], 0.0, []
+
+
+def set_curve(rx, rz):
+    """The table that turns a length along the arch into a place on it."""
+    global RX, RZ, TAB, ARC, _TS
+    RX, RZ = rx, rz; TAB = [(0.0, 0.0)]; s, px, pz = 0.0, 0.0, RZ
+    for i in range(1, 401):
+        u = i / 400 * pi / 2; x = RX * sin(u); z = RZ * cos(u)
+        s += hypot(x - px, z - pz); TAB.append((u, s)); px, pz = x, z
+    ARC = TAB[400][1]; _TS = [t[1] for t in TAB]
+
+
+set_curve(RX, RZ)
 
 
 def arch(ss):
@@ -70,14 +77,22 @@ def arch(ss):
 
 # kind, width along the arch, depth, height: the same table as in game.js
 HALF = [('inc', 5.4, 6, 9.5), ('inc', 5.9, 6.2, 9.5), ('can', 6.9, 7.5, 11), ('pm', 7, 8, 8.2), ('pm', 7.2, 8.4, 8), ('mol', 11, 10.2, 7.5), ('mol', 10.5, 10, 7.2)]
-SMAX = sum(t[1] for t in HALF)
-TEETH = []
-for sg in (-1, 1):
-    s = 0.0
-    for n, (kind, w, d, h) in enumerate(HALF):
-        TEETH.append(dict(kind=kind, s=sg * (s + w / 2), w=w, d=d, h=h, n=n, sg=sg)); s += w
-TEETH.sort(key=lambda t: t['s'])
-GAPS = [(a['s'] + a['w'] / 2 + b['s'] - b['w'] / 2) / 2 for a, b in zip(TEETH, TEETH[1:])]
+SMAX, TEETH, GAPS = 0.0, [], []
+
+
+def set_teeth(half):
+    """The row of teeth, from the middle outwards on both sides. The upper jaw is built by the same code with its own curve and its own sizes."""
+    global HALF, SMAX, TEETH, GAPS
+    HALF = half; SMAX = sum(t[1] for t in HALF); TEETH = []
+    for sg in (-1, 1):
+        s = 0.0
+        for n, (kind, w, d, h) in enumerate(HALF):
+            TEETH.append(dict(kind=kind, s=sg * (s + w / 2), w=w, d=d, h=h, n=n, sg=sg)); s += w
+    TEETH.sort(key=lambda t: t['s'])
+    GAPS = [(a['s'] + a['w'] / 2 + b['s'] - b['w'] / 2) / 2 for a, b in zip(TEETH, TEETH[1:])]
+
+
+set_teeth(HALF)
 
 
 class Part:
@@ -170,12 +185,12 @@ def tooth_shape(kind, w, d, top, mes):
     return S
 
 
-def build_tooth(t, i, rng):
+def build_tooth(t, i, rng, name='tooth_%02d'):
     kind, w, d, h = t['kind'], t['w'], t['d'], t['h']; front = kind in ('inc', 'can')
     top = 3.4 + h + rng.uniform(-1, 1) * (.26 if front else .16); mes = -t['sg']
     S = tooth_shape(kind, w * (1 + rng.uniform(-.025, .012)), d * (1 + rng.uniform(-.04, .04)), top, mes); ysh, hr, e, cusp = S['ysh'], S['hr'], S['e'], S['cusp']
     NU, NW, NC = 56, 20, S['cap_rings']
-    P = Part('tooth_%02d' % i, 'enamel', kind=1); local = []; rings = []
+    P = Part(name % i, 'enamel', kind=1); local = []; rings = []
 
     def ring_at(y, rho, lift):
         A, Zp, Zm, c0, ex = S['ax'](y) * S['W'], S['azp'](y) * S['D'], S['azm'](y) * S['D'], S['zc'](y), 2 / S['n'](y)
@@ -222,8 +237,8 @@ def papilla(s): return sum((2.1 if abs(g) < 20 else 1.6) * exp(-((s - g) / 1.05)
 def eminence(s): return sum(EMIN[t['kind']] * exp(-((s - t['s']) / (.30 * t['w'])) ** 2) for t in TEETH)
 
 
-def build_gum():
-    P = Part('gum', 'gum', kind=2); NJ = 38; END = SMAX + 2.0; L = 6.4; DS = .36; n = int(round((END + L) / DS)); idx = []
+def build_gum(name='gum'):
+    P = Part(name, 'gum', kind=2); NJ = 38; END = SMAX + 2.0; L = 6.4; DS = .36; n = int(round((END + L) / DS)); idx = []
     for i in range(-n, n + 1):
         s = i * DS; over = max(0.0, abs(s) - END); k = sqrt(max(0.0, 1 - (over / L) ** 2)); k = max(k, .02)
         x, z, nx, nz = arch(s); H = (CREST - Y_FOOT + papilla(s)) * k; em = eminence(s); pts = []; tints = []; uvs = []
@@ -293,7 +308,7 @@ def build_tray():
 
 
 # ---- soft shadow in the corners: for every point, how much of the sky above it is blocked by the model nearby
-def paint_shadow(parts, reach=11.0, rays=30, floor=.42):
+def paint_shadow(parts, reach=11.0, rays=30, floor=.42, only=None):
     verts, polys = [], []
     for p in parts:
         o = len(verts); verts.extend(Vector(v) for v in p.v); polys.extend(tuple(o + i for i in f) for f in p.f)
@@ -303,7 +318,7 @@ def paint_shadow(parts, reach=11.0, rays=30, floor=.42):
         u, v = (i + .5) / rays, (i * 0.61803398875) % 1; r = sqrt(u); a = 2 * pi * v
         dirs.append((r * cos(a), r * sin(a), sqrt(1 - u)))
     dirs = np.array(dirs)
-    for p in parts:
+    for p in (only if only is not None else parts):   # only: shade these pieces, with all of them in the way
         V = np.array(p.v); N = p.normals(); p.ao = []
         for vi in range(len(V)):
             n = N[vi]; t = np.cross(n, (0, 1, 0) if abs(n[1]) < .9 else (1, 0, 0)); t /= np.linalg.norm(t); b = np.cross(n, t)
@@ -394,4 +409,4 @@ def main():
 
 
 sys.path.insert(0, HERE)
-main()
+if __name__ == '__main__': main()

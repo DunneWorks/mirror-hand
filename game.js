@@ -53,7 +53,9 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 
 // ---- renderer, light, room
 const stage = $('stage'), canvas = $('view');
-const r = new T.WebGLRenderer({ canvas, antialias: true });
+// ?xr in the address switches on a first, untested step toward headsets and AR: looking at the mouth in your room. See the end of this file.
+const XR = new URLSearchParams(location.search).has('xr') && !!navigator.xr;
+const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: XR });
 r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
 const GROUND = 0x211e2b, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // the room is dark; the lamp lights the model
 const scene = new T.Scene();
@@ -72,7 +74,7 @@ const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.ShadowMaterial({
 { // the table: a pool of lamp light that fades into the dark room
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
   g.addColorStop(0, 'rgba(150,146,170,.34)'); g.addColorStop(.45, 'rgba(110,106,130,.16)'); g.addColorStop(1, 'rgba(60,56,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const pool = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -15.35, 5); pool.renderOrder = -1; scene.add(pool); }
+  const pool = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -15.35, 5); pool.renderOrder = -1; pool.name = 'pool'; scene.add(pool); }
 
 const room = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'), rr = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); }; x.fillStyle = '#211e2b'; x.fillRect(0, 0, 1024, 512);
   const TINT = ['255,236,210', '205,218,255', '150,122,236', '255,244,230'];
@@ -122,6 +124,23 @@ const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, 
   const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/jaw.glb?v=1', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
   file.scene.traverse(o => { if (!o.isMesh) return; o.material = MATS[o.material.name] || plaster; o.castShadow = o.receiveShadow = true; });
   for (const o of file.scene.children.slice()) { made[o.name] = o; if (/^(tooth|gum|base|tray)/.test(o.name)) scene.add(o); } made.tray.castShadow = false; }
+// ---- the upper jaw and the tongue. model/mouth.py makes them and saves them as model/mouth.glb.
+// It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has, and a calm tongue. No cheeks, no lips, nothing dark.
+// Add ?model to the address for the plaster model of the lower jaw alone, as the game looked before.
+const REAL = !CAST && !new URLSearchParams(location.search).has('model');
+const bodyMat = new T.MeshPhysicalMaterial({ color: 0xe9a0a6, roughness: .5, metalness: 0, clearcoat: .3, clearcoatRoughness: .3, envMapIntensity: .35, vertexColors: true });
+const tongueMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .5, metalness: 0, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .3, vertexColors: true, bumpMap: gumRelief, bumpScale: .1 });
+// when you work on the tongue side with the mirror you look down from above, and the upper jaw would be in the way: it fades out for that
+const enamelUp = enamel.clone(), gumUp = gumMat.clone(), bodyUp = bodyMat.clone(); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = true; let upShow = 0;
+// the upper jaw turns around a hinge behind the back teeth, where a jaw really turns, so it can open further and come back
+const upperJaw = new T.Group(), upInner = new T.Group(), soft = new T.Group(); upperJaw.position.set(0, 14, -52); upInner.position.set(0, -14, 52); upperJaw.add(upInner); scene.add(upperJaw, soft);
+if (REAL) {
+  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/mouth.glb?v=5', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
+  const M2 = { enamel: enamelUp, gum: gumUp, body: bodyUp, tongue: tongueMat };
+  for (const o of file.scene.children.slice()) { if (!o.isMesh) continue; o.material = M2[o.material.name] || bodyMat; o.receiveShadow = true; o.castShadow = false; made[o.name] = o; (/^up_/.test(o.name) ? upInner : soft).add(o); }
+  made.base.material = bodyMat;
+}
+const LEAN0 = REAL ? .70 : .93, LEAN1 = REAL ? .82 : 1.19;   // a real mouth is looked into from the front, through the lips; the teaching model from higher up
 const teeth = JAW.teeth;
 
 // ---- a map of both sides of every tooth, so a tip can slide on it: for each spot, how far off the arch line the surface is, and where the gum starts.
@@ -259,16 +278,18 @@ const nearGap = s => GAPS.some(g => Math.abs(g - s) < 1.6);
 // mask: the gum never shows red, so only what the patient says tells you to check. late: the gum is already sore next to the biggest lumps.
 // The wording and the choice of cases are a draft for a dentist or hygienist to correct.
 const CASES = [
-  { says: 'It has been a while since my last cleaning.', last: 'two years ago', weak: 'front', listens: 2, load: 1 },
-  { says: 'My gum bleeds when I brush.', last: 'a year ago', ask: 'What do you see in this mouth?', weak: 'gaps', listens: 1, load: 1.15 },
-  { says: 'I never have much time for brushing.', last: 'three years ago', ask: 'Where would a quick brush miss?', weak: 'back', listens: 0, load: 1.3 },
-  { says: 'My gums are tender. Please be careful.', last: 'a year ago', ask: 'How gently can you work?', weak: 'gaps', listens: 1, load: 1.3, trait: 'tender' },
-  { says: 'I drink tea all day.', last: 'eighteen months ago', ask: 'What will that have done to the teeth?', weak: 'back', listens: 2, load: 1.3, trait: 'stain' },
-  { says: 'Nothing bothers me. I am only here for a check.', last: 'a year ago', ask: 'Is that the whole story?', weak: 'front', listens: 1, load: 1.3, trait: 'hidden' },
-  { says: 'I smoke, and my gum never bleeds.', last: 'four years ago', ask: 'Is that good news?', weak: 'gaps', listens: 1, load: 1.3, trait: 'mask' },
-  { says: 'I have not seen a dentist in ten years.', last: 'ten years ago', ask: 'Where do you begin?', weak: 'back', listens: 1, load: 1.5, trait: 'late' },
+  { who: 'Anna Keller', age: 34, at: '08:00', about: 'Teaches at a primary school. The last cleaning was before the second child.', says: 'It has been a while since my last cleaning.', last: 'two years ago', weak: 'front', listens: 2, load: 1 },
+  { who: 'Jonas Frei', age: 27, at: '08:45', about: 'Cooks in a restaurant kitchen and gets home after midnight.', says: 'My gum bleeds when I brush.', last: 'a year ago', ask: 'What do you see in this mouth?', weak: 'gaps', listens: 1, load: 1.15 },
+  { who: 'Marta Lang', age: 46, at: '09:30', about: 'Runs a bakery and is up at four every morning.', says: 'I never have much time for brushing.', last: 'three years ago', ask: 'Where would a quick brush miss?', weak: 'back', listens: 0, load: 1.3 },
+  { who: 'Paul Meier', age: 61, at: '10:15', about: 'Drives a bus. Does not like sitting in this chair.', says: 'My gums are tender. Please be careful.', last: 'a year ago', ask: 'How gently can you work?', weak: 'gaps', listens: 1, load: 1.3, trait: 'tender' },
+  { who: 'Lea Huber', age: 52, at: '11:00', about: 'Translates at home, with a pot of tea next to the keyboard.', says: 'I drink tea all day.', last: 'eighteen months ago', ask: 'What will that have done to the teeth?', weak: 'back', listens: 2, load: 1.3, trait: 'stain' },
+  { who: 'Erik Vogt', age: 39, at: '13:30', about: 'Runs marathons. Came because the reminder card said so.', says: 'Nothing bothers me. I am only here for a check.', last: 'a year ago', ask: 'Is that the whole story?', weak: 'front', listens: 1, load: 1.3, trait: 'hidden' },
+  { who: 'Rosa Baum', age: 58, at: '14:15', about: 'Has smoked a pack a day for thirty years.', says: 'I smoke, and my gum never bleeds.', last: 'four years ago', ask: 'Is that good news?', weak: 'gaps', listens: 1, load: 1.3, trait: 'mask' },
+  { who: 'Karl Stein', age: 70, at: '15:00', about: 'A retired carpenter who looks after a garden and two grandchildren.', says: 'I have not seen a dentist in ten years.', last: 'ten years ago', ask: 'Where do you begin?', weak: 'back', listens: 1, load: 1.5, trait: 'late' },
 ];
 const caseOf = p => CASES[p - 1] || null;
+// the names, ages and lives of the patients are made up; none is a real person
+const nameOf = p => caseOf(p) ? caseOf(p).who : 'Patient ' + p, firstOf = p => nameOf(p).split(' ')[0];
 const leanOf = p => caseOf(p) ? caseOf(p).weak : LEANS[Math.floor(dice(p * 104729)() * 3)];
 // brushing advice does nothing for the gaps between teeth, and cleaning between the teeth does nothing for the faces
 const zoneOf = (pl, s) => nearGap(s) ? 'gaps' : pl === PLACES[1] ? 'front' : PLACES.indexOf(pl) >= 2 ? 'back' : null;
@@ -338,7 +359,7 @@ const redHere = pl => red.some(z => z.pl === pl && z.c.state === 0);   // is the
 // ---- cameras: yours, and the one that draws what the mirror shows
 const cam = new T.PerspectiveCamera(20, 1, 5, 2000), vcam = new T.PerspectiveCamera(10, 1, 5, 2000);
 const cur = { pos: V(), tgt: V() }, from = { pos: V(), tgt: V() }, goal = { pos: V(), tgt: V(), M: V(), yaw: 0, upp: .05 };
-let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = .93, introFar = 1, introUp = -.1;  // spin and lean: how you have turned the whole-mouth view
+let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = LEAN0, introFar = 1, introUp = -.1;  // spin and lean: how you have turned the whole-mouth view
 const ease = t => t * t * (3 - 2 * t), TAN = Math.tan(cam.fov * Math.PI / 360);
 function overPose(out) {  // the whole mouth; drag to turn it
   const c = Math.cos(lean), e = V(Math.sin(spin) * c, Math.sin(lean), Math.cos(spin) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(82 / (2 * TAN * cam.aspect), 56 / TAN) * (intro ? introFar : 1);
@@ -383,9 +404,10 @@ const tip = { s: 0, y: 9 }, did = {}, seen = new Set();
 let patient = 1, visit = 1, place = null, view = 'over', kind = 'scaler', nicks = 0, extra = 0, tLeft = TUNE.chair, running = false, ended = false, armed = true, mirrorPath = 0, ringLife = 0, toastTimer = 0, cardTimer = 0, press = 0;
 // ---- the journey: a start screen, a first visit that shows you the moves, patients who each bring something of their own, and a record of the mouths you got healthy
 // record: for each patient you have seen through, how the mouth ended (2 healthy, 1 better, 0 no better). files: where each patient is in their three visits.
-let intro = true, record = [], files = {}, log = [], calm = false, booked = 300, sel = 1, unlocked = new URLSearchParams(location.search).has('open');
+let intro = true, record = [], files = {}, log = [], visits = [], carding = false, back = true, calm = false, booked = 300, sel = 1, unlocked = new URLSearchParams(location.search).has('open');
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.record')); if (Array.isArray(q)) record = q.slice(0, CASES.length); } catch (e) {}
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.files')); if (q && typeof q === 'object') files = q; else { const f = JSON.parse(localStorage.getItem('mirrorhand.file')); if (f && f.patient >= 1 && f.patient <= CASES.length) files[f.patient] = f; } } catch (e) {}
+try { const q = JSON.parse(localStorage.getItem('mirrorhand.book')); if (Array.isArray(q)) visits = q.slice(-240); } catch (e) {}
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.log')); if (Array.isArray(q)) log = q.slice(-6); calm = localStorage.getItem('mirrorhand.calm') === '1'; } catch (e) {}
 const seenThrough = o => o === 0 || o === 1 || o === 2, mid = p => { const f = files[p]; return !!f && !f.closed && f.visit > 1 && f.visit <= VISITS && !!f.last; };
 // until the first visit of the first patient is over, the others wait: that visit is where the moves are learned
@@ -473,7 +495,7 @@ function coach() {
 function hud() {
   lessonAdvance();
   const n = place ? open(place) : 0, cr = !!place && crumbs.some(k => k.pl === place);
-  say('where', view === 'over' ? 'Patient ' + patient + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (n ? ' \u00b7 ' + n + ' to do' : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
+  say('where', view === 'over' ? nameOf(patient) + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (n ? ' \u00b7 ' + n + ' to do' : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
   $('nicks').hidden = true; $('home').hidden = intro || view !== 'over' || ended; $('clock').hidden = calm || intro || ended;
   if (view === 'place' && !ended) { const ok = cleanAt(place); if (ok && !place.done) gleam(); place.done = ok; }
   $('goL').hidden = !goes(-1); $('goR').hidden = !goes(1);
@@ -517,7 +539,7 @@ function reset() {
   layChips(patient, visit); fog = 0; lessonReset(); $('report').hidden = false; $('advice').hidden = true; $('file').hidden = true; asking = false; hist[visit - 1] = { arrived: chips.length };
   if (!intro) keep();  // the file is kept, so a patient can be picked up again at the start of the visit they are on. Not while you only look through the waiting room.
   $('home').dataset.sure = ''; swaps = 0; swap = 0; swapTo = '';
-  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = 'scaler'; view = 'over'; spin = 0; lean = .93; place = null; rig.visible = false; tool.visible = false;
+  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = 'scaler'; view = 'over'; spin = 0; lean = LEAN0; place = null; rig.visible = false; tool.visible = false;
   $('done').hidden = true; $('clock').classList.remove('low'); say('clock', clockText(tLeft)); hud();
 }
 
@@ -596,12 +618,14 @@ function step(dx, dy) {
   }
 }
 function end(timeUp) {
-  if (ended) return; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = 0; lean = 1.19; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
+  if (ended) return; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
   const total = chips.length, off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, hid = chips.filter(c => c.state === 0).length, stuck = chips.filter(c => c.state === 1).length;
   for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = c.state ? matOf(c) : dyeHot; c.big = 1.6; c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
   const unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length, clean = Math.max(0, Math.round(100 * (pol + .75 * (off - pol)) / Math.max(1, total)) - TUNE.nickCost * (nicks + extra) - 2 * unr), before = last;
   const used = Math.round(booked - Math.max(0, tLeft)); hist[visit - 1].clean = clean; if (!calm) hist[visit - 1].sec = used;
   log.push({ c: clean }); log = log.slice(-6); try { localStorage.setItem('mirrorhand.log', JSON.stringify(log)); } catch (e) {}
+  { const z = [0, 0, 0, 0]; for (const c of chips) if (c.state < 2) z[['gaps', 'front', 'back'].indexOf(zoneOf(c.pl, c.s)) & 3]++;   // where what stayed on sat: between the teeth, behind the front teeth, on the back teeth, elsewhere
+    visits.push({ p: patient, v: visit, c: clean, s: calm ? null : used, b: booked, up: timeUp ? 1 : 0, g: nicks + extra, sw: swaps, z, t: Date.now() }); visits = visits.slice(-240); try { localStorage.setItem('mirrorhand.book', JSON.stringify(visits)); } catch (e) {} }
   { const keep = c => ({ p: PLACES.indexOf(c.pl), s: c.s, y: c.y, r: c.r }); last = { clean, left: chips.filter(c => c.state < 2).map(keep), rough: chips.filter(c => c.state === 2).map(keep) }; }  // what the mouth will look like in six months starts here
   let best = null; try { best = JSON.parse(localStorage.getItem('mirrorhand.clean')); } catch (e) {}
   const better = !best || clean > best.clean; if (better) { try { localStorage.setItem('mirrorhand.clean', JSON.stringify({ clean })); } catch (e) {} }
@@ -643,7 +667,7 @@ const showFinger = e => { finger.hidden = false; finger.style.transform = 'trans
 addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pid = e.pointerId; lx = sx = e.clientX; ly = e.clientY; past = 0; flickOk = true; crossed = false; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (tk >= 1 && !intro) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
-const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
+const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; carding = true; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
 for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => { wake(); takeTool(b.dataset.tool); });
@@ -658,21 +682,21 @@ $('again').addEventListener('click', () => { wake(); $('report').hidden = true;
   if (visit >= VISITS) { const a = hist[0].arrived, z = hist[VISITS - 1].arrived, undone = hist[VISITS - 1].clean < 80;   // a mouth only counts as healthy if you also finished the last cleaning
     const outcome = z <= a * .27 && !undone ? 2 : z < a * .6 ? 1 : 0;
     say('fileHead', outcome === 2 ? 'A healthy mouth.' : outcome ? 'Better, but not there yet.' : 'No better than before.');
-    say('fileSum', 'Patient ' + patient + ' came in with ' + a + ' lumps of tartar. At the last visit there were ' + z + '.' + (undone && z <= a * .27 ? ' You left that last cleaning unfinished.' : ''));
+    say('fileSum', nameOf(patient) + ' came in with ' + a + ' lumps of tartar. At the last visit there were ' + z + '.' + (undone && z <= a * .27 ? ' You left that last cleaning unfinished.' : ''));
     $('fileVisits').innerHTML = hist.map((h, i) => '<li>Visit ' + (i + 1) + ': clean ' + h.clean + '%' + (h.sec ? ' in ' + clockText(h.sec) : '') + '.' + (h.told ? ' You said: ' + TOLD[h.told] + '. ' + DID[h.did] : '') + '</li>').join('');
     say('fileTruth', 'The weak spot was ' + SPOT[weak] + '. ' + LISTEN[listens]);
     record[patient - 1] = Math.max(seenThrough(record[patient - 1]) ? record[patient - 1] : 0, outcome); for (let i = 0; i < record.length; i++) if (record[i] === undefined) record[i] = null;
     keep(); files[patient] = { closed: true, left: last.left }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); } catch (e) {}
     const h = healthy(), nr = nextRank(h), all = h === CASES.length;
-    say('fileNext', all ? 'Every patient in your waiting room has a healthy mouth now. You are "' + rankOf(h)[1] + '".' : 'Healthy mouths so far: ' + h + ' of ' + CASES.length + '.' + (nr ? ' ' + (nr[0] - h === 1 ? 'One more' : (nr[0] - h) + ' more') + ' for the next step: "' + nr[1] + '".' : ''));
+    say('fileNext', all ? 'Every patient in your book has a healthy mouth now. You are "' + rankOf(h)[1] + '".' : 'Healthy mouths so far: ' + h + ' of ' + CASES.length + '.' + (nr ? ' ' + (nr[0] - h === 1 ? 'One more' : (nr[0] - h) + ' more') + ' for the next step: "' + nr[1] + '".' : ''));
     $('file').hidden = false; return; }
   $('advice').hidden = false; asking = true; say('lastTold', lastTold ? 'Last time you said: ' + TOLD[lastTold] + '.' : ''); hud();
   for (const c of chips) { c.mesh.visible = true; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); c.mesh.quaternion.copy(c.quat); c.big = 1.3; c.pop = 0; } });
 // told once, a patient does as well as they listen; told the same thing again, one step better. What they have learned, they keep.
 function advise(key) { wake(); told[key]++; care[key] = Math.min(2, listens + told[key] - 1); hist[visit - 1].told = key; hist[visit - 1].did = care[key]; lastTold = key; visit++; reset(); swing(); }
 function newPatient(n) { patient = n; visit = 1; last = null; lastTold = null; hist = []; for (const k in care) { care[k] = 0; told[k] = 0; } reset(); swing(); }
-// after a patient's file the way leads back to the waiting room, to the next patient whose mouth is not healthy yet
-$('next').addEventListener('click', () => { wake(); let n = patient; for (let i = 1; i <= CASES.length; i++) { const q = (patient - 1 + i) % CASES.length + 1; if (record[q - 1] !== 2) { n = q; break; } } home(n); });
+// after a patient's file the way leads back to today's patients, where the book says who is next
+$('next').addEventListener('click', () => { wake(); home(); });
 // ---- the waiting room: the start of the game and the place you come back to. The mouth on the tray is the mouth of the patient you have picked,
 // as it is now: with its tartar before a visit, clean and pale once you got it healthy. So the menu shows your work, not a list.
 function showLeft(left) { chips.forEach(c => { scene.remove(c.mesh); scene.remove(c.stain); }); chips = []; sore = []; red = []; quiet = new Set(); for (const o of left) putChip(PLACES[o.p], o.s, o.y, o.r, false); paintGum(); }
@@ -682,41 +706,71 @@ function seat(p) {   // put this patient in the chair, at the visit their file s
   reset(); if (f && f.closed) showLeft(f.left || []); swing();
 }
 function pick(p, push) { if (push && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinV = push * 4.4; sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); for (const c of chips) c.pop = 0; startScreen(); }
-function home(p) { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(p || patient); }
-const dots = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1, i + 1 > sel ? 1 : -1); tone(520, 640, .06, .06); } }); $('dots').appendChild(b); return b; });
+// who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
+function nextUp() { for (let i = 1; i <= CASES.length; i++) if (mid(i)) return i; for (let i = 1; i <= CASES.length; i++) if (record[i - 1] !== 2) return i; return 1; }
+function home() { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; carding = false; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
+// today's patients: one line each. A tap on a line opens that patient's card, with their mouth on the tray above it.
+const rows = CASES.map((c, i) => { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<time>' + c.at + '</time><b>' + c.who + ', ' + c.age + '</b><i></i>';
+  b.addEventListener('click', () => { wake(); carding = true; pick(i + 1, i + 1 > sel ? 1 : i + 1 < sel ? -1 : 0); tone(520, 640, .06, .06); }); li.appendChild(b); $('rows').appendChild(li); return b; });
+$('toBook').addEventListener('click', () => { wake(); carding = false; pick(nextUp()); });
 // in the waiting room the model sits in the room that is left between the name above and the patients below, however tall the phone is
-function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = document.querySelector('#start .title').getBoundingClientRect().bottom, b = $('dots').getBoundingClientRect().top; if (b <= a) return;
+function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = document.querySelector('#start .title').getBoundingClientRect().bottom, b = document.querySelector('#start .foot').getBoundingClientRect().top; if (b <= a) return;
   introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; }
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 function startScreen() {
-  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played();
+  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played(), list = on && !carding, first = firstOf(sel);
   $('lead').hidden = on; say('rank', on ? rankOf(h)[1] + (h ? ' \u00b7 ' + h + ' of ' + CASES.length + ' mouths healthy' : '') : '');
+  $('book').hidden = !list; $('who').hidden = list; $('toBook').hidden = !on;
+  // the book opens on who is next, so coming back never starts with a search
+  { const n = nextUp(), all = h === CASES.length, what = mid(n) ? (files[n].visit === 2 ? 'second visit' : 'third visit') : seenThrough(record[n - 1]) ? 'another try' : 'first visit';
+    say('bookNext', all ? 'Every mouth in your book is healthy. Anyone can come again.' : (back ? 'Welcome back. ' : '') + 'Next: ' + nameOf(n) + ', ' + what + '.');
+    rows.forEach((b, i) => { const q = record[i], md = mid(i + 1), nx = !all && i + 1 === n;
+      b.className = (nx ? 'next ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : '');
+      b.lastChild.textContent = (md ? 'Visit ' + files[i + 1].visit + ' of 3' : q === 2 ? 'Healthy \u2713' : q === 1 ? 'Better, not healthy' : q === 0 ? 'No better yet' : 'New') + (nx ? ' \u203a' : ''); }); }
+  say('whoName', c.who + ', ' + c.age); say('whoAbout', c.about);
   say('whoSays', '\u201c' + c.says + '\u201d');
-  say('whoState', !can ? 'In the waiting room.' : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
+  say('whoState', !can ? 'Waiting until ' + firstOf(1) + ' has been in.' : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
     : o === 2 ? 'A healthy mouth after three visits.' : o === 1 ? 'Better after three visits, but not healthy yet.' : o === 0 ? 'No better after three visits.' : 'New patient. Last cleaning ' + c.last + '.');
   $('whoState').className = m ? 'work' : o === 2 ? 'ok' : '';
   // a short look ahead, so nobody starts blind: what the mouth shows, and how long the visit is booked for
-  { const closed = files[sel] && files[sel].closed, n = new Set(chips.filter(c => c.state === 1 || c.state === -1).map(c => teeth.findIndex(t => Math.abs(c.s - t.s) <= t.w / 2 + .3))).size, r = red.length + sore.length, min = Math.floor(booked / 60);
+  { const closed = files[sel] && files[sel].closed, n = new Set(chips.filter(c => c.state === 1 || c.state === -1).map(c => teeth.findIndex(t => Math.abs(c.s - t.s) <= t.w / 2 + .3))).size, r = red.length + sore.length;
     say('whoSee', closed ? (n ? 'Tartar is still on ' + n + (n === 1 ? ' tooth.' : ' teeth.') : 'Nothing left to do in this mouth.')
-      : n ? 'Tartar shows on ' + n + ' of the 14 teeth. ' + (r ? 'The gum is red in places.' : 'The gum looks calm.') : r ? 'No tartar shows, but the gum is red in places.' : 'Nothing shows at first sight.');
+      : n ? 'Tartar shows on ' + n + ' of the 14 lower teeth. ' + (r ? 'The gum is red in places.' : 'The gum looks calm.') : r ? 'No tartar shows, but the gum is red in places.' : 'Nothing shows at first sight.');
     say('whoTime', closed || calm ? '' : 'The visit is booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'); }
   say('calm', calm ? 'Play with a clock' : 'Play without a clock');
-  say('go', !can ? 'First, see patient 1' : m ? 'Continue' : o === 2 ? 'Play this patient again' : done ? 'Try this patient again' : on ? 'Call them in' : 'Start'); $('go').disabled = !can;
-  dots.forEach((b, i) => { const q = record[i], w = mid(i + 1) || q === 0 || q === 1; b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : w ? 'work' : '');
-    b.innerHTML = q === 2 ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : String(i + 1); b.setAttribute('aria-current', String(i + 1 === sel));
-    b.setAttribute('aria-label', 'Patient ' + (i + 1) + (q === 2 ? ', healthy mouth' : mid(i + 1) ? ', visit ' + files[i + 1].visit + ' of 3' : seenThrough(q) ? ', not healthy yet' : '')); });
+  say('go', !can ? 'First, see ' + firstOf(1) : m ? 'Continue with ' + first : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
   $('wipe').hidden = !on; say('wipe', 'Start over'); introFit();
 }
-function begin() { if (!intro || !canPlay(sel)) return; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
-  intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = 0; lean = .93; keep(); swing(); hud();
+// ---- your progress: what a student comes back to, and can show a teacher. Everything on it is counted from the visits finished on this device.
+function progress() {
+  const n = visits.length, h = healthy(), avg = a => Math.round(a.reduce((x, v) => x + v, 0) / Math.max(1, a.length)), L = [];
+  L.push(n ? n + (n === 1 ? ' visit' : ' visits') + ' finished, ' + h + ' of ' + CASES.length + ' mouths healthy.' : 'No visit is finished yet. This page fills as you work: how clean each visit was, how you used the booked time, and where tartar stayed on.');
+  if (n >= 6) { const a = avg(visits.slice(-3).map(v => v.c)), b = avg(visits.slice(-6, -3).map(v => v.c)); L[0] += ' Your last three visits were ' + a + '% clean on average, the three before ' + b + '%.'; }
+  const timed = visits.filter(v => v.s != null && v.b), up = timed.filter(v => v.up).length;
+  L.push(timed.length ? 'You used ' + avg(timed.map(v => 100 * v.s / v.b)) + '% of the booked time on average.' + (up ? ' The time ran out in ' + up + ' of ' + timed.length + ' visits.' : ' The time never ran out.') : '');
+  const z = [0, 0, 0, 0]; let g = 0; for (const v of visits) { g += v.g || 0; (v.z || []).forEach((k, i) => z[i] += k); }
+  const left = z[0] + z[1] + z[2] + z[3], top = z.indexOf(Math.max(...z)), where = ['between the teeth', 'behind the lower front teeth', 'on the back teeth', 'on the outer faces of the teeth'];
+  L.push(!n ? '' : (left ? 'Of the ' + left + (left === 1 ? ' lump' : ' lumps') + ' left on, ' + (z[top] === left ? 'all' : z[top]) + ' sat ' + where[top] + '.' : 'You have not left a single lump on.') + ' ' + (g ? 'The gum was touched ' + g + (g === 1 ? ' time.' : ' times.') : 'You never touched the gum.'));
+  const who = CASES.map((c, i) => { const mine = visits.filter(v => v.p === i + 1).slice(-VISITS), o = record[i]; if (!mine.length) return null;
+    return [c.who, mine.map(v => 'visit ' + v.v + ': ' + v.c + '%').join(', ') + (o === 2 ? '. Healthy.' : mid(i + 1) ? '. Visit ' + files[i + 1].visit + ' is next.' : o === 1 ? '. Better, not healthy yet.' : o === 0 ? '. No better yet.' : '.')]; }).filter(Boolean);
+  return { L, who, bars: visits.slice(-12).map(v => v.c) };
+}
+$('seeProgress').addEventListener('click', () => { wake(); const p = progress(); say('progSum', p.L[0]); say('progTime', p.L[1]); say('progSlip', p.L[2]); say('progCopy', 'Copy as text');
+  $('progBars').innerHTML = p.bars.length > 1 ? p.bars.map(c => '<i style="height:' + Math.max(3, Math.round(c * .52)) + 'px"><b>' + c + '</b></i>').join('') : '';
+  $('progWho').innerHTML = p.who.map(w => '<li><b>' + w[0] + '</b><span>' + w[1].replace(/^v/, 'V') + '</span></li>').join(''); $('progress').hidden = false; });
+$('progBack').addEventListener('click', () => { $('progress').hidden = true; });
+$('progCopy').addEventListener('click', () => { const p = progress(), text = ['Mirror Hand, my progress', ...p.L.filter(Boolean), ...p.who.map(w => w[0] + ', ' + w[1]), 'These are the game\u2019s own numbers. They are not a grade.'].join('\n');
+  const done = ok => say('progCopy', ok ? 'Copied' : 'Could not copy here'); try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); } });
+function begin() { if (!intro || !canPlay(sel)) return; back = false; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
+  intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = 0; lean = LEAN0; keep(); swing(); hud();
   if (learning() && !seen.size) enter(PLACES[0]); }   // the very first game opens straight on the front teeth: one lump, one tool
 $('go').addEventListener('click', () => { wake(); begin(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
-$('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(patient); });
-addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
+$('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(); });
+addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; carding = true; pick(sel + d, d); } });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => { if ($('wipe').textContent === 'Start over') return say('wipe', 'Tap again to erase your patients');
-  try { for (const k of ['file', 'files', 'record', 'clean', 'log']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; pick(1); });
+  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; carding = false; pick(1); });
 document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('click', () => advise(b.dataset.advice)));
 
 // ---- every frame
@@ -753,6 +807,9 @@ function frame(now) {
   if (sore.some(z => z.calm && z.k > 0)) { fadeWait -= dt; if (fadeWait < 0) { for (const z of sore) if (z.calm) z.k = Math.max(0, z.k - dt * .8); paintGum(); } }
   if (red.some(z => z.k > 0 && z.c.state >= 2)) { for (const z of red) if (z.c.state >= 2) z.k = Math.max(0, z.k - dt * .9); paintGum(); }
   if (press > 0) press = Math.max(0, press - dt * .8);
+  // On the start screen the lower jaw lies alone on the tray, so you see the whole of it. When the patient is called in, the upper jaw comes down into place.
+  // With the mirror you look down from above, so it lifts out of the way again.
+  if (REAL) { const want = intro || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); upperJaw.rotation.x = -(1 - upShow) * .42; }
   if (past > 0) past *= Math.exp(-dt * 5);
   if (swap > 0) { swap -= dt; if (swap <= 0) { const k = swapTo; setTool(k); tool.visible = view === 'place' && !ended; tone(520, 700, .06, .07); buzz(6); } }
   rain(dt);
@@ -762,13 +819,30 @@ function frame(now) {
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
   draw();
 }
-function loop(now) { frame(now); requestAnimationFrame(loop); }
+let xrOn = false;
+function loop(now) { if (!xrOn) frame(now); requestAnimationFrame(loop); }
+// ---- a first step toward AR and headsets, only with ?xr in the address and only where the browser can do it.
+// It shows the mouth of the patient you picked in your room, four times life size, half a metre in front of you, and you can walk around it.
+// It is for looking only: there is no way to work on the teeth in it yet. Nobody has tried it on a headset or a phone; it was written from the WebXR documentation.
+if (XR) (async () => {
+  const can = async m => { try { return await navigator.xr.isSessionSupported(m); } catch (e) { return false; } };
+  const mode = await can('immersive-ar') ? 'immersive-ar' : await can('immersive-vr') ? 'immersive-vr' : null; if (!mode) return;
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'xr'; b.textContent = mode === 'immersive-ar' ? 'See this mouth in your room' : 'See this mouth in your headset'; document.querySelector('#start .fine').appendChild(b);
+  const dolly = new T.Group(), SCALE = 250, near = cam.near, far = cam.far;   // 1 metre in your room is 250 mm of the model, so the mouth is four times life size
+  dolly.scale.setScalar(SCALE); dolly.position.set(0, 14 + .3 * SCALE, 14 + .5 * SCALE); scene.add(dolly);
+  b.addEventListener('click', async () => { if (xrOn || !intro) return;
+    try { const session = await navigator.xr.requestSession(mode); r.xr.enabled = true; r.xr.setReferenceSpaceType('local'); await r.xr.setSession(session);
+      xrOn = true; dolly.add(cam); cam.near = .02; cam.far = 20; cam.updateProjectionMatrix(); room.visible = false; if (mode === 'immersive-ar') r.setClearColor(0x000000, 0);
+      r.setAnimationLoop(now => { room.visible = false; frame(now); });
+      session.addEventListener('end', () => { r.setAnimationLoop(null); r.xr.enabled = false; xrOn = false; scene.add(cam); cam.near = near; cam.far = far; cam.updateProjectionMatrix(); room.visible = true; r.setClearColor(GROUND, 1); fit(); });
+    } catch (e) { toast('This did not start here.', 2400); } });
+})();
 // you come back to the patient you were in the middle of; otherwise to the first one whose mouth is not healthy yet
 { let n = CASES.findIndex((c, i) => mid(i + 1)); if (n < 0) n = played() ? CASES.findIndex((c, i) => record[i] !== 2) : 0; sel = Math.max(0, n) + 1; }
-seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
+sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { gl: { r, enamel, gumMat, sun, fill, scene, plaster }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },

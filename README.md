@@ -10,7 +10,9 @@ It is a game, not dental advice. The mouths, the patients and all the numbers in
 
 ## How a game goes
 
-You start in a waiting room with eight patients. Each one says a sentence about themselves, and the mouth on the tray is their mouth as it is now. Before you call a patient in you get a short briefing: when their last cleaning was, what shows at first sight, and how long the visit is booked for.
+The first time, one patient is waiting and you start. After that the game opens on today's patients: a page from an appointment book with eight people, a time each, and how each mouth stands. The top line says who is next, so coming back never starts with a search. A tap on a line opens that patient's card: their name and age, a line about their life, what they say, and their mouth on the tray above it. Before you call a patient in you get a short briefing: when their last cleaning was, what shows at first sight, and how long the visit is booked for. The names, ages and lives are made up; none is a real person.
+
+When you call a patient in, the upper jaw comes down into place and you look into an open mouth: lower teeth, a tongue, upper teeth above. With the mirror you look down from above, so the upper jaw lifts out of the way again.
 
 Then you clean. The booked time runs on a clock, because in a practice time is money. When it runs out the visit ends with what you got done, and what stayed on is there again in six months. Tartar comes in three shapes: specks on the face of a tooth, wedges pressed into the gap between two teeth, and thick dark ledges along the gum line at the back and behind the front teeth, which come off in two pulls.
 
@@ -18,7 +20,9 @@ A hard flick past the biting edge takes the tool over the teeth to their other s
 
 Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
 
-The clock can be switched off in the waiting room ("Play without a clock").
+"Your progress" under today's patients is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
+
+The clock can be switched off on the start screen ("Play without a clock").
 
 The eight patients, the booked times and every number in the game are a first draft by the people who built it. They are meant to be corrected by a dentist or a dental hygienist.
 
@@ -48,4 +52,6 @@ What is made simple on purpose:
 - `index.html`, `style.css`, `game.js`: the whole game, plain JavaScript on three.js, no build step.
 - `model/build.py` and `model/tools.py`: make the teeth, gum, base, tray and tools in Blender, and measure the surface the tool tip slides on. Run from this folder with `blender -b --python model/build.py`. It writes `model/jaw.glb` and `model/surface.js`.
 - `vendor/`: three.js r147 and its glTF loader (MIT licence, see the notes at the top of those files).
-- Add `?plaster` to the address for an all-plaster look.
+- `model/mouth.py`: makes the upper jaw and the tongue around that lower jaw. Run it after `build.py` with `blender -b --python model/mouth.py`. It writes `model/mouth.glb` and does not touch the lower jaw or the surface the tip slides on. It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has. A first try with cheeks, lips and a dark throat looked frightening and was thrown out.
+- Add `?model` to the address for the plaster model of the lower jaw alone, and `?plaster` for an all-plaster look.
+- Add `?xr` to the address for a first step toward AR and headsets: where the browser can do it, a button on the start screen shows the picked patient's mouth in your room, four times life size, for looking only. Nobody has tried it on a phone or a headset yet; it was written from the WebXR documentation.
