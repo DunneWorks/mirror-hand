@@ -2,7 +2,7 @@
    White plaster, steel, violet for what has to come off, a dark room around it.
    The heading font is a stand-in until a real one is chosen and bundled. */
 :root {
-  --room: #8fb4b1; --ink: #12302f; --dye: #6536d6; --paper: #fbf8f1; --ok: #14795a;
+  --room: #8fb4b1; --ink: #12302f; --dye: #6536d6; --paper: #f6faf9; --ok: #14795a;
   --display: Optima, Candara, "Gill Sans", "Noto Sans", sans-serif;
   --text: "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif;
 }
@@ -37,7 +37,7 @@ body {
 #hint:empty { display: none; }
 #toast {
   position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24%); translate: -50% 8px; width: max-content; max-width: calc(100% - 36px); padding: 9px 15px; border-radius: 16px; text-align: center; text-wrap: balance;
-  background: var(--paper); color: var(--ink); font: 700 16px/1.2 var(--text); opacity: 0; pointer-events: none; box-shadow: 0 8px 18px rgba(0, 0, 0, .35);
+  background: var(--paper); color: var(--ink); font: 700 16px/1.2 var(--text); opacity: 0; pointer-events: none; box-shadow: 0 8px 18px rgba(18, 48, 47, .28);
   transition: opacity .18s ease-out, translate .28s cubic-bezier(.16, 1, .3, 1);
 }
 #toast.on { opacity: 1; translate: -50% 0; }
@@ -46,7 +46,7 @@ body {
 #marks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .mark {
   position: absolute; left: 0; top: 0; width: 38px; height: 38px; margin: -19px 0 0 -19px; padding: 0; border-radius: 50%; pointer-events: auto; cursor: pointer;
-  border: 2.5px solid var(--paper); background: rgba(18, 48, 47, .78); color: var(--paper); font: 700 15px/1 var(--text); box-shadow: 0 5px 12px rgba(0, 0, 0, .35);
+  border: 2.5px solid var(--paper); background: rgba(18, 48, 47, .78); color: var(--paper); font: 700 15px/1 var(--text); box-shadow: 0 5px 12px rgba(18, 48, 47, .28);
   display: grid; place-items: center; will-change: transform;
 }
 .mark::after { content: ""; position: absolute; inset: -6px; }  /* a bigger place to tap than the eye sees */
@@ -71,7 +71,7 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #tools button.taking { background: linear-gradient(to top, var(--paper) 50%, rgba(247, 246, 240, .2) 50%) 0 0 / 100% 200%; color: var(--ink); animation: taking 1.2s linear forwards; }
 @keyframes taking { to { background-position: 0 100%; } }
 @media (prefers-reduced-motion: reduce) { #tools button.taking { animation: none; background: rgba(247, 246, 240, .6); } }
-#tools button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+#tools button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 6px 14px rgba(18, 48, 47, .28); }
 .quiet {
   position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); translate: -50% 0; height: 50px; padding: 0 22px; border-radius: 25px; z-index: 2;
   background: rgba(18, 48, 47, .86); color: var(--paper); font: 600 16px/1 var(--text);
@@ -80,12 +80,12 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 /* the ring that shows where your finger is */
 #finger {
   position: fixed; left: 0; top: 0; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%; z-index: 3;
-  border: 3px solid rgba(251, 248, 241, .9); background: rgba(251, 248, 241, .16); box-shadow: 0 0 0 1.5px rgba(18, 48, 47, .5); pointer-events: none; will-change: transform;
+  border: 3px solid rgba(246, 250, 249, .9); background: rgba(246, 250, 249, .16); box-shadow: 0 0 0 1.5px rgba(18, 48, 47, .5); pointer-events: none; will-change: transform;
 }
 
 #done { position: absolute; inset: 0; z-index: 4; display: grid; align-items: end; padding: 18px 18px calc(env(safe-area-inset-bottom) + 18px); }
 .card {
-  background: var(--paper); border-radius: 10px; padding: 22px 22px 20px; box-shadow: 0 14px 28px rgba(0, 0, 0, .45);
+  background: var(--paper); border-radius: 10px; padding: 22px 22px 20px; box-shadow: 0 14px 28px rgba(18, 48, 47, .28);
   font: 500 16px/1.4 var(--text); animation: rise .45s cubic-bezier(.16, 1, .3, 1) both;
 }
 .card h2 { font: 700 30px/1.1 var(--display); margin-bottom: 8px; }
@@ -127,7 +127,7 @@ body.intro .top, body.intro #hint { display: none; }
 #whoState.work { color: #4a22b0; }
 #whoState.ok { color: #0f6a4f; }
 #start button { pointer-events: auto; }
-#go { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 29px; background: var(--ink); color: #f4f8f7; font: 600 18px/1 var(--text); }
+#go { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 29px; background: var(--ink); color: var(--paper); font: 600 18px/1 var(--text); }
 #go:active { background: #24504e; }
 #go:disabled { background: rgba(18, 48, 47, .14); color: rgba(18, 48, 47, .78); cursor: default; }
 #go:focus-visible, #start button:focus-visible { outline-color: var(--dye); }
@@ -157,9 +157,9 @@ body.intro .top, body.intro #hint { display: none; }
 .mark.first { animation: callout 2.6s ease-in-out infinite; }
 #tools button.want { animation: callout 2.6s ease-in-out infinite; }
 /* a slow breath, not a blink: it points without hurrying anyone */
-@keyframes callout { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 248, 241, 0); } 50% { box-shadow: 0 0 0 7px rgba(251, 248, 241, .5); } }
+@keyframes callout { 0%, 100% { box-shadow: 0 0 0 0 rgba(246, 250, 249, 0); } 50% { box-shadow: 0 0 0 7px rgba(246, 250, 249, .5); } }
 #ghost { position: fixed; left: 50%; top: 66%; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%; z-index: 3; opacity: 0; pointer-events: none;
-  border: 3px dashed rgba(251, 248, 241, .9); background: rgba(251, 248, 241, .12); }
+  border: 3px dashed rgba(246, 250, 249, .9); background: rgba(246, 250, 249, .12); }
 #ghost[data-show="sweep"] { animation: g-sweep 2.8s 1s ease-in-out infinite; }
 #ghost[data-show="hook"], #ghost[data-show="pull-in"] { animation: g-down 2.2s 1s ease-in-out infinite; }
 #ghost[data-show="hook-in"], #ghost[data-show="pull"] { animation: g-up 2.2s 1s ease-in-out infinite; }
@@ -187,7 +187,7 @@ body.intro .top, body.intro #hint { display: none; }
 
 /* ---- the patient's form: what the patient wrote before sitting down. It lies on the whole-mouth view, above the Finish button, like a slip of paper. */
 #form { position: absolute; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 86px); width: calc(100% - 28px); max-width: 26em; padding: 12px 16px 13px; border-radius: 14px;
-  background: var(--paper); color: var(--ink); box-shadow: 0 10px 22px rgba(0, 0, 0, .4); pointer-events: none; text-wrap: pretty; }
+  background: var(--paper); color: var(--ink); box-shadow: 0 10px 22px rgba(18, 48, 47, .28); pointer-events: none; text-wrap: pretty; }
 #form b { display: block; margin-bottom: 3px; color: var(--dye); font: 700 13.5px/1.3 var(--text); letter-spacing: .03em; text-transform: uppercase; }
 #form p { margin: 0; font: 500 16px/1.35 var(--text); }
 #form #formDo { margin-top: 5px; font-size: 14.5px; color: rgba(18, 48, 47, .72); }
