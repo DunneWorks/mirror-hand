@@ -150,3 +150,13 @@ body.intro .top, body.intro #hint { display: none; }
 
 /* on a laptop the start screen and the cards stay inside the phone-shaped column, like everything else */
 #start .fine { text-align: center; font: 500 13px/1.3 var(--text); color: rgba(251, 248, 241, .6); }
+
+/* ---- the first lesson. While you learn, the help is a card right above the tools, where you are looking, and it carries a bar that fills as the step gets done. */
+body.learning #hint { top: auto; bottom: calc(env(safe-area-inset-bottom) + 86px); width: calc(100% - 28px); max-width: 26em; padding: 13px 16px 14px; border-radius: 14px; z-index: 2;
+  background: var(--paper); color: var(--ink); font: 500 16px/1.35 var(--text); text-align: left; text-wrap: pretty; box-shadow: 0 10px 22px rgba(0, 0, 0, .4); }
+#hint b { display: block; margin-bottom: 3px; color: var(--dye); font: 700 13.5px/1.3 var(--text); letter-spacing: .03em; text-transform: uppercase; }
+body.learning #hint.bar::after { content: ""; display: block; height: 5px; margin-top: 10px; border-radius: 3px; background: linear-gradient(90deg, var(--dye) var(--done, 0%), rgba(36, 19, 61, .14) 0); }
+body.learning #toast { bottom: calc(env(safe-area-inset-bottom) + 42%); }
+body.learning #ghost { top: 56%; }
+#tools #back.want { animation: callout 1.15s ease-out infinite; }
+@media (max-height: 699px) { body.learning #hint { font-size: 15px; padding: 10px 14px 11px; } }
