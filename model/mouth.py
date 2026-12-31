@@ -111,4 +111,4 @@ def main():
     print('saved', round(os.path.getsize(os.path.join(HERE, 'mouth.glb')) / 1024), 'KB in', round(time.time() - T0, 1), 's')
 
 
-main()
+if __name__ == '__main__': main()   # model/room.py borrows the tongue and the upper jaw from this file without running it
