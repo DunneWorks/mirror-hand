@@ -102,26 +102,47 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #file ol { list-style: none; margin: 12px 0 0; padding: 0; }
 #file li + li { margin-top: 6px; }
 
-/* ---- the start screen. The model on its tray stays the whole screen and turns slowly; the name floats above it and the one button below. */
+/* ---- the waiting room: the start of the game and the place you come back to. The mouth on the tray is the mouth of the patient you have picked,
+   so the model stays the whole screen. The name floats above it; below it the patients as numbered rounds, and what the picked one says on a slip of paper. */
 body.intro .top, body.intro #hint { display: none; }
 #start { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
-  padding: calc(env(safe-area-inset-top) + 40px) 24px calc(env(safe-area-inset-bottom) + 22px); color: var(--paper);
-  background: linear-gradient(rgba(21, 19, 27, .72), rgba(21, 19, 27, 0) 34%, rgba(21, 19, 27, 0) 62%, rgba(21, 19, 27, .8)); }
-#start h1 { font: 700 46px/1 var(--display); letter-spacing: -.01em; }
-#start .title p { margin-top: 12px; max-width: 19em; font: 500 17px/1.4 var(--text); color: rgba(251, 248, 241, .86); text-wrap: pretty; }
-#start .foot { display: grid; gap: 10px; }
-#rank { font: 600 15px/1.3 var(--text); }
-#rank:empty, #dots:empty { display: none; }
-#dots { display: flex; gap: 7px; flex-wrap: wrap; }
-/* one dot for each patient you have seen through: full for a healthy mouth, half for better, empty for no better */
-#dots i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--paper); }
-#dots i.o2 { background: var(--paper); }
-#dots i.o1 { background: linear-gradient(90deg, var(--paper) 50%, transparent 50%); }
+  padding: calc(env(safe-area-inset-top) + 34px) 18px calc(env(safe-area-inset-bottom) + 12px); color: var(--paper);
+  background: linear-gradient(rgba(21, 19, 27, .74), rgba(21, 19, 27, 0) 30%, rgba(21, 19, 27, 0) 50%, rgba(21, 19, 27, .8) 76%); }
+#start .title { padding: 0 6px; }
+#start h1 { font: 700 42px/1 var(--display); letter-spacing: -.01em; }
+#lead { margin-top: 12px; max-width: 19em; font: 500 17px/1.4 var(--text); color: rgba(251, 248, 241, .88); text-wrap: pretty; }
+#rank { margin-top: 9px; font: 600 15px/1.3 var(--text); color: rgba(251, 248, 241, .88); }
+#rank:empty { display: none; }
+#start .foot { display: grid; gap: 13px; }
+/* one round for each patient, in the colours the game already uses on the mouth: violet where there is work, green where it is healthy */
+#dots { display: flex; justify-content: center; gap: 8px; }
+#dots button { position: relative; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 50%; pointer-events: auto;
+  border: 2px solid rgba(251, 248, 241, .72); background: rgba(36, 19, 61, .8); color: var(--paper); font: 700 14px/1 var(--text); font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .35); transition: scale .28s cubic-bezier(.16, 1, .3, 1), background-color .2s ease-out, color .2s ease-out; }
+#dots button::after { content: ""; position: absolute; inset: -9px -4px; }
+#dots button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+#dots button.work { background: var(--dye); border-color: var(--paper); }
+#dots button.ok { background: var(--ok); border-color: var(--paper); }
+/* the picked one keeps its colour and gets a ring around it */
+#dots button.on { scale: 1.16; border-color: var(--paper); outline: 2.5px solid var(--paper); outline-offset: 3px; }
+#who { padding: 18px 18px 18px; border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 28px rgba(0, 0, 0, .45); }
+#whoSays { min-height: 2.3em; font: 700 24px/1.15 var(--display); text-wrap: balance; }
+#whoState { margin-top: 8px; font: 600 15px/1.3 var(--text); color: rgba(36, 19, 61, .74); }
+#whoState.work { color: var(--dye); }
+#whoState.ok { color: var(--ok); }
 #start button { pointer-events: auto; }
-#go { height: 58px; border-radius: 29px; background: var(--paper); color: var(--ink); font: 600 19px/1 var(--text); box-shadow: 0 10px 22px rgba(0, 0, 0, .4); }
-#go:active { background: #e9e4d8; }
-#wipe { height: 40px; background: none; color: rgba(251, 248, 241, .78); font: 500 15px/1 var(--text); text-decoration: underline; text-underline-offset: 3px; }
-@media (max-height: 699px) { #start { padding-top: calc(env(safe-area-inset-top) + 26px); } #start h1 { font-size: 38px; } #start .title p { font-size: 16px; } }
+#go { display: block; width: 100%; height: 56px; margin-top: 16px; border-radius: 28px; background: var(--ink); color: var(--paper); font: 600 18px/1 var(--text); }
+#go:active { background: #3a2463; }
+#go:focus-visible { outline-color: var(--dye); }
+#go:disabled { background: rgba(36, 19, 61, .12); color: rgba(36, 19, 61, .74); cursor: default; }
+#wipe { padding: 6px 2px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-height: 699px) { #start { padding-top: calc(env(safe-area-inset-top) + 22px); } #start h1 { font-size: 36px; } #lead { margin-top: 9px; font-size: 15.5px; line-height: 1.35; } #start .foot { gap: 10px; }
+  #who { padding: 14px 16px 15px; } #whoSays { font-size: 21px; } #go { height: 52px; margin-top: 12px; } }
+@media (prefers-reduced-motion: reduce) { #dots button { transition: none; } }
+/* the way back to the waiting room, on the whole-mouth view */
+#home { position: relative; margin-left: auto; display: flex; align-items: center; gap: 1px; height: 35px; padding: 0 13px 0 6px; border-radius: 16px; background: rgba(36, 19, 61, .86); color: var(--paper); font: 600 15px/1 var(--text); pointer-events: auto; }
+#home::after { content: ""; position: absolute; inset: -7px -4px; }
+#home svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- the first minute: the place to tap pulses, the tool to take pulses, and a faint ring shows the move for your thumb */
 .mark.first { animation: callout 2.6s ease-in-out infinite; }
@@ -150,7 +171,7 @@ body.intro .top, body.intro #hint { display: none; }
 }
 
 /* on a laptop the start screen and the cards stay inside the phone-shaped column, like everything else */
-#start .fine { text-align: center; font: 500 13px/1.3 var(--text); color: rgba(251, 248, 241, .6); }
+#start .fine { text-align: center; font: 500 13px/1.3 var(--text); color: rgba(251, 248, 241, .7); }
 
 /* ---- the first minute has no card to read: a tool that has work pulses, and so does the way back once a place is clean ---- */
 #tools #back.want { animation: callout 2.6s ease-in-out infinite; }
