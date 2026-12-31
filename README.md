@@ -1,12 +1,24 @@
 # Mirror Hand
 
-A small, calm browser game in the making. A patient sits down in your chair, and nobody tells you what to do: you look at what is wrong in the mouth and try what helps. You hold the dental mirror and the tools, so you check red gum with the probe, take the tartar off with the scaler, rinse, polish, and then give the patient one piece of advice. Six months later the same patient is back, and you see whether the advice helped.
+A small browser game in the making. A patient sits down in your chair, and nobody tells you what to do: you look at what is wrong in the mouth and try what helps. You hold the dental mirror and the tools, so you check red gum with the probe, take the tartar off with the scaler, rinse, polish, and then give the patient one piece of advice. Six months later the same patient is back, and you see whether the advice helped.
 
 Play it: https://dunneworks.github.io/mirror-hand/
 
 It runs in a phone or laptop browser, with a thumb or a mouse. Nothing is installed and nothing leaves your device; your patients are kept in the browser's own storage.
 
 It is a game, not dental advice. The mouths, the patients and all the numbers in it are made up for play.
+
+## How a game goes
+
+You start in a waiting room with eight patients. Each one says a sentence about themselves, and the mouth on the tray is their mouth as it is now. Before you call a patient in you get a short briefing: when their last cleaning was, what shows at first sight, and how long the visit is booked for.
+
+Then you clean. The booked time runs on a clock, because in a practice time is money. When it runs out the visit ends with what you got done, and what stayed on is there again in six months. Tartar comes in three shapes: specks on the face of a tooth, wedges pressed into the gap between two teeth, and thick dark ledges along the gum line at the back and behind the front teeth, which come off in two pulls.
+
+Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
+
+The clock can be switched off in the waiting room ("Play without a clock").
+
+The eight patients, the booked times and every number in the game are a first draft by the people who built it. They are meant to be corrected by a dentist or a dental hygienist.
 
 ## How close it is to a real cleaning
 
