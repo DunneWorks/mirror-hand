@@ -1,12 +1,33 @@
 # Mirror Hand
 
-A small browser game in the making. You hold the dental mirror and the tools: you check the gum with the probe, take the tartar off with the scaler, polish, rinse, and then give the patient one piece of advice. Six months later the same patient is back, and you see whether the advice helped.
+A small, calm browser game in the making. A patient sits down in your chair, and nobody tells you what to do: you look at what is wrong in the mouth and try what helps. You hold the dental mirror and the tools, so you check red gum with the probe, take the tartar off with the scaler, rinse, polish, and then give the patient one piece of advice. Six months later the same patient is back, and you see whether the advice helped.
 
 Play it: https://dunneworks.github.io/mirror-hand/
 
 It runs in a phone or laptop browser, with a thumb or a mouse. Nothing is installed and nothing leaves your device; your patients are kept in the browser's own storage.
 
 It is a game, not dental advice. The mouths, the patients and all the numbers in it are made up for play.
+
+## How close it is to a real cleaning
+
+The game tries to follow how a cleaning is really done, so that someone who plays it picks up the right order and the right habits. It was checked against published descriptions of the appointment, not by a dentist or a dental hygienist yet, so read this list as "meant to be right" and tell us where it is not.
+
+What follows practice:
+
+- The order: look first and check the gum, scale, rinse, and polish last, when the tartar is off.
+- Red or bleeding gum is the sign that something sits at or under the gum edge, so that is where you check with the probe.
+- The probe glides along the gum with a light touch. Leaning into red gum is a mistake, and the game shows it.
+- The scaler gets under the deposit and pulls away from the gum. Pushing into the gum hurts it.
+- What the patient writes on the form (bleeding when brushing, tender gum) points to places where the gum itself shows little.
+- The inside of the teeth is worked in the mirror.
+
+What is made simple on purpose:
+
+- Tartar is shown in purple so that you can see it. Real tartar is yellowish to dark, and the purple dye used in practices colours plaque.
+- One tool called "probe" does both jobs of checking the gum and feeling for tartar. In some countries the second job belongs to a separate tool, the explorer.
+- In a real appointment the whole mouth is probed and charted, not only the red places.
+- Left out: the ultrasonic scaler, suction, cleaning between the teeth by the hygienist, fluoride, X-rays, the upper jaw.
+- "Six months later" is the story's rhythm. How often a real patient should come back depends on the patient.
 
 ## How it is put together
 
