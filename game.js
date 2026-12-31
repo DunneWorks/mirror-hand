@@ -52,7 +52,7 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 // ---- renderer, light, room
 const stage = $('stage'), canvas = $('view');
 const r = new T.WebGLRenderer({ canvas, antialias: true });
-r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
 const GROUND = 0x211e2b, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // the room is dark; the lamp lights the model
 const scene = new T.Scene();
 { // what the steel reflects: a dim room with a wide lamp overhead, a strip of window to one side and the pale model below. Bright against dark is what makes steel look like steel.
@@ -62,15 +62,21 @@ const scene = new T.Scene();
   scene.environment = new T.PMREMGenerator(r).fromScene(env, .02).texture;
 }
 scene.add(new T.HemisphereLight(0xe4e9ff, 0x5d566c, .3));
-const sun = new T.DirectionalLight(0xfff1dc, .6); sun.castShadow = true;  // the lamp; it turns with you, so every place is lit the same way
+const sun = new T.DirectionalLight(0xfff1dc, .8); sun.castShadow = true;  // the lamp; it turns with you, so every place is lit the same way
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 10, far: 420 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .4;
-const fill = new T.DirectionalLight(0xdfe6ff, .36);  // a second lamp from behind, for the back of the teeth
+const fill = new T.DirectionalLight(0xdfe6ff, .34);  // a second lamp from behind, for the back of the teeth
 scene.add(sun, sun.target, fill, fill.target);
 const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.ShadowMaterial({ color: 0x000000, opacity: .45 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -15.3; floor.receiveShadow = true; scene.add(floor);
 { // the table: a pool of lamp light that fades into the dark room
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
   g.addColorStop(0, 'rgba(150,146,170,.34)'); g.addColorStop(.45, 'rgba(110,106,130,.16)'); g.addColorStop(1, 'rgba(60,56,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
   const pool = new T.Mesh(new T.PlaneGeometry(420, 420), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(0, -15.35, 5); pool.renderOrder = -1; scene.add(pool); }
+
+const room = (() => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d'), rr = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); }; x.fillStyle = '#211e2b'; x.fillRect(0, 0, 1024, 512);
+  const TINT = ['255,236,210', '205,218,255', '150,122,236', '255,244,230'];
+  for (let i = 0; i < 46; i++) { const u = rr(i, 1) * 1024, v = 268 + rr(i, 2) * 150, rad = 9 + rr(i, 3) * 30, al = .05 + rr(i, 4) * .13, t = TINT[i % 4];
+    for (const du of [-1024, 0, 1024]) { const g = x.createRadialGradient(u + du, v, 0, u + du, v, rad); g.addColorStop(0, 'rgba(' + t + ',' + al + ')'); g.addColorStop(.62, 'rgba(' + t + ',' + al * .8 + ')'); g.addColorStop(1, 'rgba(' + t + ',0)'); x.fillStyle = g; x.fillRect(u + du - rad, v - rad, rad * 2, rad * 2); } }
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const m = new T.Mesh(new T.SphereGeometry(1300, 48, 24), new T.MeshBasicMaterial({ map: t, side: T.BackSide, depthWrite: false, toneMapped: false })); m.renderOrder = -3; scene.add(m); return m; })();
 
 // Two looks for the same model. The usual one is a teaching model: ivory teeth, a soft rose gum, a plaster base.
 // Add ?plaster to the address and everything is plaster, as in the first version.
@@ -86,8 +92,8 @@ const GRIP = [[9.3, 16.3], [17.1, 24.1], [24.9, 31.9], [32.7, 39.7]], gripRelief
   return k * (1 - Math.max(tri(x + y), tri(x - y))) * .9 + (1 - k) * (.45 + .1 * rnd2(7, Math.floor(v * 1024))); });
 const CAST = new URLSearchParams(location.search).has('plaster');
 const plaster = new T.MeshStandardMaterial({ color: 0xf1ede4, roughness: .95, metalness: 0, envMapIntensity: .22, vertexColors: true });
-const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xefe6d2, roughness: .3, metalness: 0, clearcoat: .55, clearcoatRoughness: .16, envMapIntensity: .55, vertexColors: true });
-const gumMat = CAST ? plaster : new T.MeshStandardMaterial({ color: 0xe8a0a7, roughness: .44, metalness: 0, envMapIntensity: .42, vertexColors: true, bumpMap: gumRelief, bumpScale: .075 });
+const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xefe4cc, roughness: .3, metalness: 0, clearcoat: .6, clearcoatRoughness: .14, envMapIntensity: .5, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
+const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe2848f, roughness: .46, metalness: 0, envMapIntensity: .42, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .45, clearcoatRoughness: .22 });  // gum is wet: a thin clear coat over the dimples
 const steel = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .2, metalness: 1, envMapIntensity: 1.15 });
 const grip = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .3, metalness: 1, envMapIntensity: 1.1, bumpMap: gripRelief, bumpScale: .3 });
 const markMat = new T.MeshStandardMaterial({ color: 0x1b1922, roughness: .5, metalness: .2, envMapIntensity: .5 });
@@ -95,8 +101,12 @@ const trayMat = new T.MeshStandardMaterial({ color: 0x484a56, roughness: .5, met
 const rubber = new T.MeshStandardMaterial({ color: 0x8fb8c9, roughness: .7, envMapIntensity: .4 });
 // every tool has a ring of its own colour on the handle, the way practices mark their instruments
 const RING = { probe: 0xf3f1ea, scaler: 0x6536d6, polisher: 0x4fa3b8, spray: 0x3d6fd6 }, ringMats = {}; for (const k in RING) ringMats[k] = new T.MeshStandardMaterial({ color: RING[k], roughness: .55, envMapIntensity: .5 });
-const dye = new T.MeshStandardMaterial({ color: 0x6536d6, roughness: .75, envMapIntensity: .4 });
-const dyeHot = new T.MeshStandardMaterial({ color: 0x9a7bff, roughness: .6, envMapIntensity: .5, emissive: 0x2a1470 });
+// tartar is a rough, chalky crust: a height picture for the light to catch on, and darker specks in the colour
+const noise2 = (u, v, n) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, w = k => ((k % n) + n) % n, a = rnd2(w(i), w(j)), b = rnd2(w(i + 1), w(j)), c = rnd2(w(i), w(j + 1)), d = rnd2(w(i + 1), w(j + 1)), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; };
+const crustRelief = relief(128, 128, (u, v) => .55 * noise2(u, v, 7) + .3 * noise2(u, v, 17) + .15 * noise2(u, v, 41)), crustTone = relief(64, 64, (u, v) => .72 + .28 * noise2(u, v, 11));
+const dye = new T.MeshStandardMaterial({ color: 0x6e3fe0, roughness: .92, envMapIntensity: .25, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
+const dyeHot = new T.MeshStandardMaterial({ color: 0x9a7bff, roughness: .7, envMapIntensity: .4, emissive: 0x2a1470, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
+const bloodMat = new T.MeshPhysicalMaterial({ color: 0x8f1320, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9 }), beadGeo = new T.SphereGeometry(1, 14, 10);
 const mistMat = new T.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: .4, depthWrite: false, side: T.DoubleSide });
 const stainMat = new T.MeshStandardMaterial({ color: 0xc4a57c, roughness: 1, envMapIntensity: .2 });   // a dull tea-brown film: a first tester took the old pale purple stain for tartar and kept scraping it
 const grit = new T.MeshStandardMaterial({ color: 0x8a8794, roughness: 1, envMapIntensity: .2 });   // crumbs are grey grit, for the same reason
@@ -129,6 +139,14 @@ const gumAt = (side, s) => col(MAP[side].gum, s), topAt = (side, s) => col(MAP[s
 function depthAt(side, s, y) { const Q = MAP[side].Q, f = clamp((s - S0) / DS, 0, NS - 1.001), g = clamp((y - Y0) / DY, 0, NY - 1.001), i = f | 0, j = g | 0, u = f - i, v = g - j;
   return (Q[i * NY + j] * (1 - v) + Q[i * NY + j + 1] * v) * (1 - u) + (Q[(i + 1) * NY + j] * (1 - v) + Q[(i + 1) * NY + j + 1] * v) * u; }
 function onSurface(side, s, y, lift) { const a = arch(s), q = (depthAt(side, s, y) + (lift || 0)) * (side ? -1 : 1); return V(a.x - a.nx * q, y, a.z - a.nz * q); }
+
+// ---- teeth are not one colour: warmer at the neck by the gum, and a little grey and glassy at the biting edge. Painted once onto each tooth.
+if (!CAST) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS));
+  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let best = 0, bd = 1e9; for (let k = 0; k < NS; k++) { const d = (line[k].x - x) ** 2 + (line[k].z - z) ** 2; if (d < bd) { bd = d; best = k; } }
+      const a = line[best], side = (x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0, sAt = S0 + best * DS, g0 = gumAt(side, sAt), h = clamp((y - g0) / Math.max(1, topAt(side, sAt) - g0), 0, 1.2), neck = 1 - sm(.02, .55, h), edge = sm(.7, 1, h);
+      ca[i * cs] *= 1 - .02 * neck - .07 * edge; ca[i * cs + 1] *= 1 - .08 * neck - .055 * edge; ca[i * cs + 2] *= 1 - .22 * neck - .01 * edge; }
+    C.needsUpdate = true; } }
 
 // ---- sore gum is painted onto the gum itself: redder and a little swollen along the gum line, next to tartar that stayed on.
 // For every point of the gum: where along the arch it is, which side, and how far below the gum line.
@@ -195,6 +213,24 @@ const rest = {}, TRAY = -14;
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), k = 256 / 120, P = (px, pz) => [128 + px * k, 128 + pz * k + 4000];
   x.shadowColor = 'rgba(0,0,0,.62)'; x.shadowBlur = 16; x.shadowOffsetY = -4000; x.beginPath(); x.moveTo(...P(-24, -17)); x.lineTo(...P(24, -17)); x.lineTo(...P(35, -6)); x.lineTo(...P(35, 14)); x.bezierCurveTo(...P(35, 40), ...P(17, 47), ...P(0, 47)); x.bezierCurveTo(...P(-17, 47), ...P(-35, 40), ...P(-35, 14)); x.lineTo(...P(-35, -6)); x.closePath(); x.fill();
   const m = new T.Mesh(new T.PlaneGeometry(120, 120), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, TRAY + .04, 0); scene.add(m); }
+// ---- a glint of light where a stain has just been polished away
+const glintTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.16, 'rgba(255,255,255,.75)'); g.addColorStop(.5, 'rgba(226,216,255,.16)'); g.addColorStop(1, 'rgba(226,216,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineCap = 'round'; for (const [a, len, w] of [[0, 30, 2.2], [Math.PI / 2, 30, 2.2], [Math.PI / 4, 15, 1.2], [-Math.PI / 4, 15, 1.2]]) { x.lineWidth = w; x.beginPath(); x.moveTo(32 - Math.cos(a) * len, 32 - Math.sin(a) * len); x.lineTo(32 + Math.cos(a) * len, 32 + Math.sin(a) * len); x.stroke(); } return new T.CanvasTexture(c); })();
+let glints = [];
+function glint(p) { const sp = new T.Sprite(new T.SpriteMaterial({ map: glintTex, transparent: true, depthTest: false, opacity: 0 })); sp.position.copy(p); sp.life = 0; sp.renderOrder = 6; scene.add(sp); glints.push(sp); }
+
+// ---- water you can see: the spray throws small drops at the tooth, and they splash and fall. Each drop has a blue rim, so it shows on a white tooth.
+const DROPS = 180, dropAt = new Float32Array(DROPS * 3).fill(9999), drops = Array.from({ length: DROPS }, () => ({ life: 0, hit: 0, vel: V(), out: V() })), dv = V();
+const dropGeo = new T.BufferGeometry(); dropGeo.setAttribute('position', new T.BufferAttribute(dropAt, 3));
+const dropPts = new T.Points(dropGeo, new T.PointsMaterial({ size: 2.1, transparent: true, depthWrite: false, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(13, 12, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.3, 'rgba(190,226,250,.9)'); g.addColorStop(.72, 'rgba(84,150,222,.85)'); g.addColorStop(.9, 'rgba(60,120,200,.5)'); g.addColorStop(1, 'rgba(60,120,200,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })() }));
+dropPts.frustumCulled = false; scene.add(dropPts); let dropNext = 0;
+function spout(from, to) { for (let n = 0; n < 4; n++) { const d = drops[dropNext], i = dropNext * 3; dropNext = (dropNext + 1) % DROPS; d.life = .5 + Math.random() * .2; d.hit = from.distanceTo(to) / 60; d.out.copy(from).sub(to).normalize();
+  d.vel.copy(d.out).multiplyScalar(-60).add(dv.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(16)); dropAt[i] = from.x; dropAt[i + 1] = from.y; dropAt[i + 2] = from.z; } }
+function rain(dt) { let live = false; for (let k = 0; k < DROPS; k++) { const d = drops[k]; if (d.life <= 0) continue; live = true; const i = k * 3; d.life -= dt;
+    if (d.hit > 0) { d.hit -= dt; if (d.hit <= 0) d.vel.copy(d.out).multiplyScalar(2 + Math.random() * 7).add(dv.set(Math.random() - .5, Math.random() * .5, Math.random() - .5).multiplyScalar(11)); } else d.vel.y -= 75 * dt;
+    dropAt[i] += d.vel.x * dt; dropAt[i + 1] += d.vel.y * dt; dropAt[i + 2] += d.vel.z * dt; if (d.life <= 0) dropAt[i + 1] = 9999; }
+  if (live) dropGeo.attributes.position.needsUpdate = true; }
 const ringMat = new T.MeshBasicMaterial({ color: 0x24133d, transparent: true, opacity: 0, depthTest: false });
 const ring = new T.Mesh(new T.TorusGeometry(1, .16, 8, 40), ringMat); ring.renderOrder = 5; scene.add(ring);
 
@@ -247,7 +283,7 @@ function putChip(pl, s, y, rr, deep) {
 }
 function layChips(patient, visit) {  // every patient has their own mouth; the same patient number is the same mouth for everyone
   chips.forEach(c => { scene.remove(c.mesh); scene.remove(c.stain); }); crumbs.concat(washed).forEach(k => scene.remove(k.mesh));
-  flying = []; chips = []; crumbs = []; washed = []; sore = []; nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31), back = visit > 1 && last;
+  flying = []; chips = []; crumbs = []; washed = []; sore = []; for (const z of nicked) if (z.bead) scene.remove(z.bead); nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31), back = visit > 1 && last;
   const load = caseOf(patient) ? caseOf(patient).load : 1 + TUNE.worse * 3;  // each new patient has a worse mouth, up to the fourth
   weak = leanOf(patient); listens = listenOf(patient); const extra = Math.round(TUNE.weak * load), heard = { gaps: 0, front: 0, back: 0 };
   for (const pl of PLACES) { const big = pl.span / 28.6, taken = [], at = PLACES.indexOf(pl), gapsHere = GAPS.filter(g => g > pl.lo + 2 && g < pl.hi - 2), wishes = [];
@@ -294,12 +330,12 @@ const redHere = pl => red.some(z => z.pl === pl && z.c.state === 0);   // is the
 // ---- cameras: yours, and the one that draws what the mirror shows
 const cam = new T.PerspectiveCamera(20, 1, 5, 2000), vcam = new T.PerspectiveCamera(10, 1, 5, 2000);
 const cur = { pos: V(), tgt: V() }, from = { pos: V(), tgt: V() }, goal = { pos: V(), tgt: V(), M: V(), yaw: 0, upp: .05 };
-let tk = 1, sc = 0, upp = .05, spin = 0, lean = .93;  // spin and lean: how you have turned the whole-mouth view
+let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = .93, introFar = 1, introUp = -.1;  // spin and lean: how you have turned the whole-mouth view
 const ease = t => t * t * (3 - 2 * t), TAN = Math.tan(cam.fov * Math.PI / 360);
 function overPose(out) {  // the whole mouth; drag to turn it
-  const c = Math.cos(lean), e = V(Math.sin(spin) * c, Math.sin(lean), Math.cos(spin) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(82 / (2 * TAN * cam.aspect), 56 / TAN);
+  const c = Math.cos(lean), e = V(Math.sin(spin) * c, Math.sin(lean), Math.cos(spin) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(82 / (2 * TAN * cam.aspect), 56 / TAN) * (intro ? introFar : 1);
   // when the visit is over the model moves up, to make room for the result
-  out.tgt.set(0, 0, 14).addScaledVector(upD, (ended ? -.24 : intro ? -.1 : -.05) * 2 * d * TAN); out.pos.copy(out.tgt).addScaledVector(e, d);
+  out.tgt.set(0, 0, 14).addScaledVector(upD, (ended ? -.24 : intro ? introUp : -.05) * 2 * d * TAN); out.pos.copy(out.tgt).addScaledVector(e, d);
 }
 function poseFor(pl, s, out) {  // leaned in on one place, looking at the point s along the arch
   const a = arch(s), inner = pl.side === 0, e = V(a.nx * (inner ? .63 : .9), inner ? .78 : .44, a.nz * (inner ? .63 : .9)).normalize(), upD = UP.clone().addScaledVector(e, -e.y).normalize();
@@ -316,8 +352,8 @@ function draw() {
     N.set(0, place.tilt, Math.sqrt(1 - place.tilt * place.tilt)).applyAxisAngle(UP, rig.rotation.y); M.copy(rig.position); glassPlane.set(N, -N.dot(M) - .3);
     vcam.position.copy(cam.position).addScaledVector(N, -2 * tmp.copy(cam.position).sub(M).dot(N)); vcam.lookAt(M); vcam.fov = 2 * Math.asin(Math.min(.99, R * rig.scale.x / vcam.position.distanceTo(M))) * 180 / Math.PI * 1.03; vcam.updateProjectionMatrix();
     vcam.updateMatrixWorld(); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert(); glassMat.uniforms.vp.value.multiplyMatrices(vcam.projectionMatrix, vcam.matrixWorldInverse);
-    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.clippingPlanes = clipOn; r.setRenderTarget(rt); r.render(scene, vcam);
-    r.setRenderTarget(null); r.clippingPlanes = clipOff; rig.visible = true; floor.visible = true; r.setClearColor(GROUND); ring.visible = false;
+    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; room.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.clippingPlanes = clipOn; r.setRenderTarget(rt); r.render(scene, vcam);
+    r.setRenderTarget(null); r.clippingPlanes = clipOff; rig.visible = true; floor.visible = true; room.visible = true; r.setClearColor(GROUND); ring.visible = false;
   } else ring.quaternion.copy(cam.quaternion);
   r.render(scene, cam); ring.visible = true;
 }
@@ -490,7 +526,7 @@ function step(dx, dy) {
   // leaning on the gum: the same for the scaler and the probe, only the probe forgives three times as much
   if (press > 0 && armed) { if (!was) buzz(6); ring.position.copy(onSurface(sd, s1, y1, .15)); ringLife = Math.max(ringLife, .25 + .5 * Math.min(1, press / TUNE.press)); }  // a ring closes in as a warning while you lean on the gum
   if (armed && press > TUNE.press) { armed = false; press = 0; const hurt = sore.some(z => z.pl === place && tip.s >= z.a && tip.s <= z.b); const dbl = hurt || has('tender'); nicks++; if (dbl) extra++; { const inflamed = hurt || red.some(z => z.pl === place && z.k > .5 && tip.s >= z.a - .6 && tip.s <= z.b + .6);
-    toast(kind === 'probe' ? (inflamed ? 'Red gum bleeds easily. A light touch is enough.' : 'Gently. The probe only needs a light touch.') : inflamed && !hurt ? 'That was red gum. It bleeds easily.' : hurt ? 'That was sore gum.' : dbl ? 'That was the gum, and it is tender.' : 'That was the gum.', kind === 'probe' || inflamed ? 2200 : dbl ? 1400 : 900); } buzz(30); tone(170, 120, .14, .12); ring.position.copy(onSurface(sd, tip.s, tip.y, .15)); ringLife = 1; nicked.push({ pl: place, a: tip.s - (dbl ? 1 : .5), b: tip.s + (dbl ? 1 : .5), k: 1 }); paintGum(); hud(); }
+    toast(kind === 'probe' ? (inflamed ? 'Red gum bleeds easily. A light touch is enough.' : 'Gently. The probe only needs a light touch.') : inflamed && !hurt ? 'That was red gum. It bleeds easily.' : hurt ? 'That was sore gum.' : dbl ? 'That was the gum, and it is tender.' : 'That was the gum.', kind === 'probe' || inflamed ? 2200 : dbl ? 1400 : 900); } buzz(30); tone(170, 120, .14, .12); ring.position.copy(onSurface(sd, tip.s, tip.y, .15)); ringLife = 1; { const z = { pl: place, s: tip.s, a: tip.s - (dbl ? 1 : .5), b: tip.s + (dbl ? 1 : .5), k: 1, grow: 0, bead: add(beadGeo, bloodMat) }; z.bead.castShadow = false; z.bead.scale.setScalar(.001); z.bead.position.copy(onSurface(sd, tip.s, gumAt(sd, tip.s) - .45, .2)); nicked.push(z); } paintGum(); hud(); }
   else if (!armed && y1 > gum + .5) armed = true;
   if (kind === 'probe') {
     for (const c of here()) if (c.state === 0 && Math.abs(tip.s - c.s) < c.r + TUNE.reach && Math.abs(tip.y - c.y) < c.r + TUNE.reach) {
@@ -516,6 +552,7 @@ function step(dx, dy) {
     if (!held && !over(1)) { if (over(2)) wrongTool('polisher', went); else if (onGrit()) wrongTool('spray', went); }
   } else if (kind === 'spray') {
     if (sd === 0 && fog > 0) fog = Math.max(0, fog - went * .035); let any = false;
+    for (const z of nicked) if (z.bead && !z.wash && z.pl === place && Math.abs(tip.s - z.s) < 2.4 && tip.y < gumAt(sd, z.s) + 3.2) z.wash = true;
     for (let i = crumbs.length - 1; i >= 0; i--) { const k = crumbs[i]; if (k.pl !== place || Math.abs(tip.s - k.s) > 2.4 || Math.abs(tip.y - k.y) > 2.4) continue;
       crumbs.splice(i, 1); const a = arch(k.s), out = sd ? 1 : -1; k.vel = V(out * a.nx * 5, -6, out * a.nz * 5); k.life = 1; washed.push(k); did.rinse = true; any = true; }
     if (any) { buzz(6); hud(); }
@@ -524,7 +561,7 @@ function step(dx, dy) {
     if (over(1)) wrongTool('scaler', went); else if (onGrit() && !over(2)) wrongTool('spray', went);
     for (const c of here()) if (c.state === 2 && Math.abs(tip.s - c.s) < c.r * 1.5 && Math.abs(tip.y - c.y) < Math.max(1.9, c.r * 1.3)) {
       c.rub += went; const k = c.rub / (TUNE.rub * (has('stain') ? 2 : 1)), f = 1 - .65 * Math.min(1, k); c.stain.scale.set(c.r * 1.25 * f, c.r * .95 * f, c.r * .16);
-      if (k >= 1) { c.state = 3; c.stain.visible = false; buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
+      if (k >= 1) { c.state = 3; c.stain.visible = false; glint(onSurface(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
   }
 }
 function end(timeUp) {
@@ -560,7 +597,7 @@ const showFinger = e => { finger.hidden = false; finger.style.transform = 'trans
 addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pid = e.pointerId; lx = sx = e.clientX; ly = e.clientY; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray') hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (tk >= 1 && !intro) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
-const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { pick(sel + (lx < sx ? 1 : -1)); tone(520, 640, .06, .06); } coach(); } };
+const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
 for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => { wake(); setTool(b.dataset.tool); });
@@ -598,9 +635,13 @@ function seat(p) {   // put this patient in the chair, at the visit their file s
   if (mid(p)) { visit = f.visit; last = f.last; lastTold = f.lastTold; hist = f.hist || []; Object.assign(care, f.care); Object.assign(told, f.told); } else { visit = 1; last = null; lastTold = null; hist = []; }
   reset(); if (f && f.closed) showLeft(f.left || []); swing();
 }
-function pick(p) { sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); for (const c of chips) c.pop = 0; startScreen(); }
+function pick(p, push) { if (push && !matchMedia('(prefers-reduced-motion: reduce)').matches) spinV = push * 4.4; sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); for (const c of chips) c.pop = 0; startScreen(); }
 function home(p) { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(p || patient); }
-const dots = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1); tone(520, 640, .06, .06); } }); $('dots').appendChild(b); return b; });
+const dots = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1, i + 1 > sel ? 1 : -1); tone(520, 640, .06, .06); } }); $('dots').appendChild(b); return b; });
+// in the waiting room the model sits in the room that is left between the name above and the patients below, however tall the phone is
+function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = document.querySelector('#start .title').getBoundingClientRect().bottom, b = $('dots').getBoundingClientRect().top; if (b <= a) return;
+  introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; }
+new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 function startScreen() {
   const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played();
   $('lead').hidden = on; say('rank', on ? rankOf(h)[1] + (h ? ' \u00b7 ' + h + ' of ' + CASES.length + ' mouths healthy' : '') : '');
@@ -612,7 +653,7 @@ function startScreen() {
   dots.forEach((b, i) => { const q = record[i], w = mid(i + 1) || q === 0 || q === 1; b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : w ? 'work' : '');
     b.innerHTML = q === 2 ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : String(i + 1); b.setAttribute('aria-current', String(i + 1 === sel));
     b.setAttribute('aria-label', 'Patient ' + (i + 1) + (q === 2 ? ', healthy mouth' : mid(i + 1) ? ', visit ' + files[i + 1].visit + ' of 3' : seenThrough(q) ? ', not healthy yet' : '')); });
-  $('wipe').hidden = !on; say('wipe', 'Start over');
+  $('wipe').hidden = !on; say('wipe', 'Start over'); introFit();
 }
 function begin() { if (!intro || !canPlay(sel)) return; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
   intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = 0; lean = .93; keep(); swing(); hud();
@@ -620,7 +661,7 @@ function begin() { if (!intro || !canPlay(sel)) return; if (files[patient] && fi
 $('go').addEventListener('click', () => { wake(); begin(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
 $('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(patient); });
-addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) pick(sel + (e.key === 'ArrowLeft' ? -1 : 1)); });
+addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
 $('wipe').addEventListener('click', () => { if ($('wipe').textContent === 'Start over') return say('wipe', 'Tap again to erase your patients');
   try { for (const k of ['file', 'files', 'record', 'clean']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; pick(1); });
 document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('click', () => advise(b.dataset.advice)));
@@ -632,7 +673,7 @@ function frame(now) {
   // there is no countdown any more: the owner wants a game that does not stress, so a visit takes as long as it takes
   // where you look: the whole mouth, or leaned in on a place. Leaned in, the view slides along when the tip nears the edge.
   if (view === 'place') { const band = place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); sc += (want - sc) * (1 - Math.exp(-dt * 5)); poseFor(place, sc, goal); upp = goal.upp; }
-  else { if (intro && pid === null) spin += dt * .1; overPose(goal); }   // on the start screen the model turns slowly by itself
+  else { if (intro) { if (pid === null) spin += dt * .1; spin += spinV * dt; spinV *= Math.exp(-dt * 3.2); } overPose(goal); }   // on the start screen the model turns slowly by itself
   if (tk < 1) { tk = Math.min(1, tk + dt / .7); const k = ease(tk); cur.pos.lerpVectors(from.pos, goal.pos, k); cur.tgt.lerpVectors(from.tgt, goal.tgt, k); } else { cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); }
   cam.position.copy(cur.pos); cam.lookAt(cur.tgt); cam.updateMatrixWorld();
   const right = tmp.set(1, 0, 0).applyQuaternion(cam.quaternion), fwd = cam.getWorldDirection(tmp2); fwd.y = 0; fwd.normalize();
@@ -641,7 +682,7 @@ function frame(now) {
   for (const k of KINDS) rest[k].visible = !(view === 'place' && kind === k); rest.mirror.visible = !(view === 'place' && place.side === 0);   // what you hold is not on the tray
   { const half = view === 'place' ? 60 : 105, sc = sun.shadow.camera; if (sc.right !== half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); sun.shadow.normalBias = .4 * half / 60; } }
   if (view === 'place') { rig.position.copy(goal.M); rig.rotation.y = goal.yaw; tool.rotation.y = goal.yaw; tool.position.copy(onSurface(place.side, tip.s, tip.y, kind === 'spray' ? 2.6 : .15));
-    const mist = shapes['spray' + (place.side === 0 ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray'; mist.scale.setScalar(.9 + Math.random() * .2); }
+    const mist = shapes['spray' + (place.side === 0 ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray'; mist.scale.setScalar(.9 + Math.random() * .2); if (mist.visible) spout(tool.position, onSurface(place.side, tip.s, tip.y, 0)); }
   else if (!$('marks').hidden) for (const b of marks) { const p = tmp.copy(b.anchor).project(cam); b.style.transform = 'translate(' + ((p.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - p.y) / 2 * h).toFixed(1) + 'px)'; }
   for (const c of chips) if (c.pop < 1) { c.pop = Math.min(1, c.pop + dt * 6); size(c, .4 + .6 * ease(c.pop)); }
   for (const c of chips) if (c.shake > 0) { c.shake -= dt; if (c.state === 1 && !c.hooked) { c.mesh.position.copy(c.home); if (c.shake > 0) c.mesh.position.y += Math.sin(c.shake * 55) * .16 * c.r * c.shake / .32; } }
@@ -658,6 +699,10 @@ function frame(now) {
   if (sore.some(z => z.calm && z.k > 0)) { fadeWait -= dt; if (fadeWait < 0) { for (const z of sore) if (z.calm) z.k = Math.max(0, z.k - dt * .8); paintGum(); } }
   if (red.some(z => z.k > 0 && z.c.state >= 2)) { for (const z of red) if (z.c.state >= 2) z.k = Math.max(0, z.k - dt * .9); paintGum(); }
   if (press > 0) press = Math.max(0, press - dt * .8);
+  rain(dt);
+  if (glints.length) { for (const sp of glints) { sp.life += dt * 1.9; const k = Math.sin(Math.PI * Math.min(1, sp.life)); sp.material.opacity = k; sp.material.rotation = sp.life * .7; sp.scale.setScalar(1 + 3.4 * k); if (sp.life >= 1) { scene.remove(sp); sp.material.dispose(); } } glints = glints.filter(sp => sp.life < 1); }
+  // where the gum was hurt a small drop of blood wells up; the spray rinses it away
+  for (const z of nicked) if (z.bead) { if (z.wash) { z.grow -= dt * 4; if (z.grow <= 0) { scene.remove(z.bead); z.bead = null; continue; } } else if (z.grow < 1) z.grow = Math.min(1, z.grow + dt * 1.8); const g = ease(Math.max(0, z.grow)); z.bead.scale.set(.62 * g, .8 * g, .5 * g); }
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
   draw();
 }
@@ -667,7 +712,7 @@ function loop(now) { frame(now); requestAnimationFrame(loop); }
 seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { gl: { r, enamel, gumMat, sun, fill, scene, plaster }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(n); else pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, end, gumAt, topAt, places: PLACES,
   steer(s, y, n) { n = n || 12; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },
   skip(sec) { tLeft -= sec; }, get chips() { return chips; }, get upp() { return upp; }, get form() { return formLines(); }, get quiet() { return [...quiet].map(pl => PLACES.indexOf(pl)); }, get state() { return { intro, learning: learning(), lesson: { have: [...lesson.have].join(' '), fresh: lesson.fresh, red: lesson.red, out: lesson.out, taught, on: inLesson() }, want: [...document.querySelectorAll('#tools .want')].map(b => b.dataset.tool || 'back').join('+'), weak, listens, care, told, hist, lastTold, press, soreShown: sore.filter(z => z.k > 0).length, visit, fog, crumbs: crumbs.length, sore: sore.map(z => [PLACES.indexOf(z.pl), +z.a.toFixed(1), +z.b.toFixed(1)]), checked: PLACES.map(p => p.checked), spin, lean, view, place: place && place.name, kind, tLeft, nicks, ended }; } };
