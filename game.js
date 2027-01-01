@@ -427,7 +427,7 @@ const buzz = ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch
 
 // ---- the visit
 const tip = { s: 0, y: 9 }, did = {}, seen = new Set();
-let patient = 1, visit = 1, place = null, view = 'over', kind = 'scaler', nicks = 0, extra = 0, tLeft = TUNE.chair, running = false, ended = false, armed = true, mirrorPath = 0, ringLife = 0, toastTimer = 0, cardTimer = 0, press = 0;
+let patient = 1, visit = 1, place = null, view = 'over', kind = 'scaler', nicks = 0, extra = 0, tLeft = TUNE.chair, running = false, ended = false, armed = true, mirrorPath = 0, ringLife = 0, toastTimer = 0, cardTimer = 0, press = 0, outOfTime = false;
 // ---- the journey: a start screen, a first visit that shows you the moves, patients who each bring something of their own, and a record of the mouths you got healthy
 // record: for each patient you have seen through, how the mouth ended (2 healthy, 1 better, 0 no better). files: where each patient is in their three visits.
 let intro = true, record = [], files = {}, log = [], visits = [], calm = false, booked = 300, sel = 1, unlocked = new URLSearchParams(location.search).has('open');
@@ -439,6 +439,24 @@ const seenThrough = o => o === 0 || o === 1 || o === 2, mid = p => { const f = f
 // until the first visit of the first patient is over, the others wait: that visit is where the moves are learned
 const played = () => record.some(seenThrough) || CASES.some((c, i) => mid(i + 1) || (files[i + 1] && files[i + 1].closed)), canPlay = p => p === 1 || unlocked || played();
 function keep() { files[patient] = { visit, last, lastTold, hist, care: { ...care }, told: { ...told } }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); localStorage.setItem('mirrorhand.record', JSON.stringify(record)); } catch (e) {} }
+// People close a page without meaning to: a swipe from the edge, a second tap that lands on whatever came up under the finger. Two people past sixty did, and
+// did not know how they got there. So nothing they do by accident may cost them anything: the visit is written down as it stands, every other second,
+// for each patient, and when the game opens again it opens there. The clock waits until they touch the teeth.
+let kept = {}, keptAt = 0, clockWaits = false; try { const q = JSON.parse(localStorage.getItem('mirrorhand.now')); if (q && typeof q === 'object') kept = q; } catch (e) {}
+const isLive = p => { const k = kept[p], f = files[p]; return !!k && k.seen.length > 0 && !(f && f.closed) && k.v === (mid(p) ? f.visit : 1); };
+const writeKept = () => { try { localStorage.setItem('mirrorhand.now', JSON.stringify(kept)); } catch (e) {} };
+function dropKept(p) { delete kept[p]; writeKept(); }
+function saveNow() { if (intro || !$('file').hidden) return; const at = q => PLACES.indexOf(q), two = x => Math.round(x * 100) / 100; kept.open = patient;
+  kept[patient] = { v: visit, c: chips.map(c => [c.state, c.layers, two(c.s)]), k: crumbs.map(k => [at(k.pl), two(k.s), two(k.y), two(k.r)]), z: nicked.filter(z => z.k > 0).map(z => [at(z.pl), two(z.s), two(z.a), two(z.b), two(z.k)]), g: nicks, e: extra, t: tLeft, w: swaps,
+    seen: [...seen].map(at), ch: PLACES.map(pl => [pl.checked, pl.said, pl.swept]), kind, place: place ? at(place) : -1, s: two(tip.s), taught, have: [...lesson.have], red: lesson.red, done: ended, up: outOfTime }; writeKept(); }
+function restore(k) {   // the mouth is laid out again the way it always is for this visit, and then everything that had happened to it is done again
+  if (k.c.length !== chips.length || k.c.some((q, i) => Math.abs(q[2] - chips[i].s) > .02)) return dropKept(patient);   // a newer version of the game lays this mouth out differently: then the visit starts at its beginning
+  chips.forEach((c, i) => { c.state = k.c[i][0]; if (c.layers !== k.c[i][1]) { c.layers = k.c[i][1]; grow(c); } c.mesh.material = matOf(c); c.mesh.visible = c.state === 1; if (c.state === 2) film(c, 1); c.stain.visible = c.state === 2; });
+  for (const q of k.k) bit(PLACES[q[0]], q[1], q[2], q[3]); for (const q of k.z) nicked.push({ pl: PLACES[q[0]], s: q[1], a: q[2], b: q[3], k: q[4], grow: 0, bead: null });
+  nicks = k.g; extra = k.e; tLeft = k.t; swaps = k.w; taught = k.taught; lesson.have = new Set(k.have); lesson.red = k.red; seen.clear(); k.seen.forEach(i => seen.add(PLACES[i])); PLACES.forEach((pl, i) => { [pl.checked, pl.said, pl.swept] = k.ch[i]; }); kind = k.kind;
+  for (const z of red) { if (z.c.state >= 2) z.k = 0; else if (k.red || k.taught) z.k = 1; } paintGum(); say('clock', clockText(tLeft)); hud(); }
+// a crumb of tartar that stays behind until you rinse
+function bit(pl, s, y, rr) { const a = arch(s), m = add(lumpGeo, grit); m.castShadow = false; m.scale.set(.34 * rr, .28 * rr, .16 * rr); m.rotation.y = Math.atan2(a.nx, a.nz); m.position.copy(onSurface(pl.side, s, y, .08)); crumbs.push({ pl, s, y, r: rr, mesh: m }); }
 const learning = () => patient === 1 && visit === 1 && !played();   // the very first visit: no clock, and a lesson on the first teeth
 // The first minute is learned by trying, not by reading. A first test with someone who had never seen the game showed she was lost; cards that explain
 // each step fixed that but made it a lesson to read. What the owner wants is what he sees when people play his other game: quiet, trying, working it out.
@@ -619,12 +637,11 @@ function step(dx, dy) {
     if (held) { const c = held; c.low = Math.min(c.low, tip.y); const k = (tip.y - c.low) / (TUNE.pull * c.r); c.mesh.position.copy(c.home); c.mesh.position.y += Math.max(0, k) * .5 * c.r;
       // a thick ledge gives up its top first: it gets thinner and paler, and you have to get under it once more
       if (k >= 1 && c.layers > 1) { c.layers--; c.hooked = false; c.mesh.material = dye; c.mesh.position.copy(c.home); grow(c); c.pop = .7; scrape(); buzz(14); did.scrape = true; const a = arch(c.s);
-        for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6), m = add(lumpGeo, grit);
-          m.castShadow = false; m.scale.set(.34 * c.r, .28 * c.r, .16 * c.r); m.rotation.y = Math.atan2(a.nx, a.nz); m.position.copy(onSurface(sd, cs, cy, .08)); crumbs.push({ pl: place, s: cs, y: cy, r: c.r, mesh: m }); }
+        for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6);
+          bit(place, cs, cy, c.r); }
         if (!did.thick) { did.thick = true; toast('Only the top came off. What is left of it?', 2200); } hud(); }
       else if (k >= 1) { c.state = 2; c.hooked = false; c.mesh.material = dye; film(c, 1); c.stain.visible = true; const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
-        for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6), m = add(lumpGeo, grit);  // crumbs stay behind
-          m.castShadow = false; m.scale.set(.34 * c.r, .28 * c.r, .16 * c.r); m.rotation.y = Math.atan2(a.nx, a.nz); m.position.copy(onSurface(sd, cs, cy, .08)); crumbs.push({ pl: place, s: cs, y: cy, r: c.r, mesh: m }); }
+        for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6); bit(place, cs, cy, c.r); }
         if (sd === 0) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty. What would clear it?', 2200); } }
         hud(); } }
     if (!held && went > 0) { const on = here().find(c => c.state === 1 && Math.abs(tip.s - c.s) < c.r * 1.15 && Math.abs(tip.y - c.y) < c.r * 1.05); if (on && !(on.shake > 0)) { on.shake = .32; tone(430, 350, .03, .06); } }
@@ -643,15 +660,15 @@ function step(dx, dy) {
       if (k >= 1) { c.state = 3; c.stain.visible = false; glint(onSurface(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
   }
 }
-function end(timeUp) {
-  if (ended) return; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
+function end(timeUp, again) {   // again: this visit was already over when the page was closed, so it is shown once more and not counted twice
+  if (ended) return; outOfTime = !!timeUp; clockWaits = false; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
   const total = chips.length, off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, hid = chips.filter(c => c.state === 0).length, stuck = chips.filter(c => c.state === 1).length;
   for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = c.state ? matOf(c) : dyeHot; grow(c, 1.3); c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
   const unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length, clean = Math.max(0, Math.round(100 * (pol + .75 * (off - pol)) / Math.max(1, total)) - TUNE.nickCost * (nicks + extra) - 2 * unr), before = last;
   const used = Math.round(booked - Math.max(0, tLeft)); hist[visit - 1].clean = clean; if (!calm) hist[visit - 1].sec = used;
-  log.push({ c: clean }); log = log.slice(-6); try { localStorage.setItem('mirrorhand.log', JSON.stringify(log)); } catch (e) {}
+  if (!again) log.push({ c: clean }); log = log.slice(-6); try { localStorage.setItem('mirrorhand.log', JSON.stringify(log)); } catch (e) {}
   { const z = [0, 0, 0, 0]; for (const c of chips) if (c.state < 2) z[['gaps', 'front', 'back'].indexOf(zoneOf(c.pl, c.s)) & 3]++;   // where what stayed on sat: between the teeth, behind the front teeth, on the back teeth, elsewhere
-    visits.push({ p: patient, v: visit, c: clean, s: calm ? null : used, b: booked, up: timeUp ? 1 : 0, g: nicks + extra, sw: swaps, z, t: Date.now() }); visits = visits.slice(-240); try { localStorage.setItem('mirrorhand.book', JSON.stringify(visits)); } catch (e) {} }
+    if (!again) visits.push({ p: patient, v: visit, c: clean, s: calm ? null : used, b: booked, up: timeUp ? 1 : 0, g: nicks + extra, sw: swaps, z, t: Date.now() }); visits = visits.slice(-240); try { localStorage.setItem('mirrorhand.book', JSON.stringify(visits)); } catch (e) {} }
   { const keep = c => ({ p: PLACES.indexOf(c.pl), s: c.s, y: c.y, r: c.r }); last = { clean, left: chips.filter(c => c.state < 2).map(keep), rough: chips.filter(c => c.state === 2).map(keep) }; }  // what the mouth will look like in six months starts here
   let best = null; try { best = JSON.parse(localStorage.getItem('mirrorhand.clean')); } catch (e) {}
   const better = !best || clean > best.clean; if (better) { try { localStorage.setItem('mirrorhand.clean', JSON.stringify({ clean })); } catch (e) {} }
@@ -680,7 +697,7 @@ function end(timeUp) {
       : visit < VISITS ? 'Nothing left on, and the gum untouched. What you tell the patient now decides how this mouth looks in six months.' : 'Nothing left on, and the gum untouched.');
     $('trend').innerHTML = log.length > 1 ? '<span>Your last visits, % clean</span>' + log.map(o => '<i style="height:' + Math.max(3, Math.round(o.c * .42)) + 'px"><b>' + o.c + '</b></i>').join('') : ''; }
   say('again', visit < VISITS ? 'Give advice' : 'Patient file');
-  tone(520, 780, .25, .25); hud(); cardTimer = setTimeout(() => { $('done').hidden = false; if (shines && !CALMER.matches) spinAt += 2 * Math.PI; }, 1300);   // a clean mouth turns round once, so you see all of what you did
+  tone(520, 780, .25, .25); hud(); saveNow(); cardTimer = setTimeout(() => { $('done').hidden = false; if (shines && !CALMER.matches) spinAt += 2 * Math.PI; }, again ? 150 : 1300);   // a clean mouth turns round once, so you see all of what you did
 }
 
 // ---- the six markers on the whole-mouth view
@@ -690,7 +707,7 @@ const marks = PLACES.map((pl, i) => { const b = document.createElement('button')
 // ---- finger
 const finger = $('finger'); let pid = null, lx = 0, ly = 0, sx = 0;
 const showFinger = e => { finger.hidden = false; finger.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; };
-addEventListener('pointerdown', e => { if (e.target.closest('button')) return; pid = e.pointerId; lx = sx = e.clientX; ly = e.clientY; past = 0; flickOk = true; crossed = false; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
+addEventListener('pointerdown', e => { if (e.target.closest('button') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = e.clientY; past = 0; flickOk = true; crossed = false; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
 const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; } if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
@@ -699,7 +716,8 @@ addEventListener('contextmenu', e => e.preventDefault());
 for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => { wake(); takeTool(b.dataset.tool); });
 $('back').addEventListener('click', leave);
 for (const [id, dir] of [['goL', -1], ['goR', 1]]) $(id).addEventListener('click', () => { const q = goes(dir); if (q) { wake(); enter(q, dir); tone(520, 640, .07, .07); } });
-$('finish').addEventListener('click', () => { wake(); end(false); });
+$('finish').addEventListener('click', () => { wake(); const n = PLACES.filter(pl => open(pl) || crumbs.some(k => k.pl === pl)).length;
+  if (!n) return end(false); ask('Finish this visit?', 'You can still see something to do in ' + (n === 1 ? 'one place' : n + ' places') + '. Once it is finished, ' + firstOf(patient) + ' goes home.', 'Keep cleaning', 'Finish visit', () => end(false)); });
 // After a visit the card turns into the advice choice, and the mouth shows once more where all the tartar sat at the start.
 // After the third visit it turns into the patient file: how the mouth changed, what you said each time, and what this patient was like.
 const SAID = ['To be honest, I forgot.', 'I did it on some days.', 'I did what you said, every day.'], DID = ['They forgot.', 'They did it on some days.', 'They did it every day.'];
@@ -712,14 +730,14 @@ $('again').addEventListener('click', () => { wake(); $('report').hidden = true;
     $('fileVisits').innerHTML = hist.map((h, i) => '<li>Visit ' + (i + 1) + ': clean ' + h.clean + '%' + (h.sec ? ' in ' + clockText(h.sec) : '') + '.' + (h.told ? ' You said: ' + TOLD[h.told] + '. ' + DID[h.did] : '') + '</li>').join('');
     say('fileTruth', 'The weak spot was ' + SPOT[weak] + '. ' + LISTEN[listens]);
     record[patient - 1] = Math.max(seenThrough(record[patient - 1]) ? record[patient - 1] : 0, outcome); for (let i = 0; i < record.length; i++) if (record[i] === undefined) record[i] = null;
-    keep(); files[patient] = { closed: true, left: last.left }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); } catch (e) {}
+    dropKept(patient); keep(); files[patient] = { closed: true, left: last.left }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); } catch (e) {}
     const h = healthy(), nr = nextRank(h), all = h === CASES.length;
     say('fileNext', all ? 'Every patient in your book has a healthy mouth now. You are \u201c' + rankOf(h)[1] + '\u201d.' : 'Healthy mouths so far: ' + h + ' of ' + CASES.length + '.' + (nr ? ' ' + (nr[0] - h === 1 ? 'One more' : (nr[0] - h) + ' more') + ' for the next step: \u201c' + nr[1] + '\u201d.' : ''));
     $('file').hidden = false; return; }
   $('advice').hidden = false; asking = true; say('lastTold', lastTold ? 'Last time you said: ' + TOLD[lastTold] + '.' : ''); hud();
   for (const c of chips) { c.mesh.visible = true; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); c.mesh.quaternion.copy(c.quat); grow(c, 1.1); c.pop = 0; } });
 // told once, a patient does as well as they listen; told the same thing again, one step better. What they have learned, they keep.
-function advise(key) { wake(); told[key]++; care[key] = Math.min(2, listens + told[key] - 1); hist[visit - 1].told = key; hist[visit - 1].did = care[key]; lastTold = key; visit++; reset(); swing(); }
+function advise(key) { wake(); told[key]++; care[key] = Math.min(2, listens + told[key] - 1); hist[visit - 1].told = key; hist[visit - 1].did = care[key]; lastTold = key; visit++; dropKept(patient); reset(); swing(); }
 function newPatient(n) { patient = n; visit = 1; last = null; lastTold = null; hist = []; for (const k in care) { care[k] = 0; told[k] = 0; } reset(); swing(); }
 // after a patient's file the way leads back to today's patients, where the book says who is next
 $('next').addEventListener('click', () => { wake(); home(); });
@@ -729,15 +747,15 @@ function showLeft(left) { unlay(); chips = []; sore = []; red = []; quiet = new 
 function seat(p) {   // put this patient in the chair, at the visit their file says
   const f = files[p]; patient = p; for (const k in care) care[k] = told[k] = 0;
   if (mid(p)) { visit = f.visit; last = f.last; lastTold = f.lastTold; hist = f.hist || []; Object.assign(care, f.care); Object.assign(told, f.told); } else { visit = 1; last = null; lastTold = null; hist = []; }
-  reset(); if (f && f.closed) showLeft(f.left || []); swing();
+  reset(); if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
 }
 function pick(p, push) { sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); spinAt = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
   // one turn of the turntable, and the tartar of the next mouth comes up along the row from the side you turn to
   const turn = push && !CALMER.matches; if (turn) { spinAt += push * 2 * Math.PI; ['whoName', 'whoSays', 'whoAbout', 'whoState'].forEach((id, i) => $(id).animate([{ opacity: 0, transform: 'translateX(' + push * 26 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40 * i, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' })); }
   for (const c of chips) { c.wave = true; c.pop = turn ? -2.2 - 1.6 * (push * c.s / 54 + 1) / 2 : 0; } startScreen(); }
 // who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
-function nextUp() { for (let i = 1; i <= CASES.length; i++) if (mid(i)) return i; for (let i = 1; i <= CASES.length; i++) if (record[i - 1] !== 2) return i; return 1; }
-function home() { clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
+function nextUp() { for (let i = 1; i <= CASES.length; i++) if (isLive(i)) return i; for (let i = 1; i <= CASES.length; i++) if (mid(i)) return i; for (let i = 1; i <= CASES.length; i++) if (record[i - 1] !== 2) return i; return 1; }
+function home() { saveNow(); kept.open = 0; writeKept(); clockWaits = false; clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
 // the eight patients as short marks under the name. A tap on a mark turns to that patient; so does a swipe, or the arrows at the sides.
 const ticks = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.appendChild(document.createElement('i'));
   b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1, i + 1 > sel ? 1 : -1); tone(520, 640, .06, .06); } }); $('ticks').appendChild(b); return b; });
@@ -750,19 +768,19 @@ function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 new ResizeObserver(() => { if (ended && !intro) { introFit(); swing(.7); } }).observe(document.querySelector('#done .card'));
 function startScreen() {
-  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), m = mid(sel), done = seenThrough(o), on = played(), first = firstOf(sel), closed = files[sel] && files[sel].closed;
+  const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), lv = isLive(sel), m = mid(sel) || lv, done = seenThrough(o), on = played(), first = firstOf(sel), closed = files[sel] && files[sel].closed;
   $('lead').hidden = on; $('seeProgress').hidden = !on; say('seeProgress', h ? h + ' of ' + CASES.length + ' healthy' : 'Your progress');
   say('whoName', c.who + ', ' + c.age); say('whoSays', '\u201c' + c.says + '\u201d'); say('whoAbout', c.about);
   // one line on where this patient stands and how long the visit is booked for. What the mouth looks like is on the screen, so it is not said again.
-  say('whoState', (!can ? 'Waiting until ' + firstOf(1) + ' has been in.' : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
+  say('whoState', (!can ? 'Waiting until ' + firstOf(1) + ' has been in.' : lv ? (kept[sel].done ? 'Cleaned. Only your advice is missing.' : 'Still in the chair. Everything is as you left it' + (calm || learning() ? '.' : ', with ' + clockText(kept[sel].t) + ' left.')) : m ? (files[sel].visit === 2 ? 'Second visit, six months after the first.' : 'Third visit, a year after the first.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
     : o === 2 ? 'A healthy mouth after three visits.' : o === 1 ? 'Better after three visits, but not healthy yet.' : o === 0 ? 'No better after three visits.' : 'First visit. Last cleaning ' + c.last + '.')
-    + (closed || calm || !can ? '' : ' Booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'));
+    + (closed || calm || !can || lv ? '' : ' Booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'));
   $('whoState').className = m ? 'work' : o === 2 ? 'ok' : '';
   say('calm', calm ? 'Play with a clock' : 'Play without a clock'); $('sharp').hidden = Q === 2;
   say('go', !can ? 'First, see ' + firstOf(1) : m ? 'Continue with ' + first : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
-  ticks.forEach((b, i) => { const q = record[i], md = mid(i + 1); b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : ''); b.setAttribute('aria-current', String(i + 1 === sel));
-    b.setAttribute('aria-label', CASES[i].who + (q === 2 ? ', healthy mouth' : md ? ', visit ' + files[i + 1].visit + ' of 3' : seenThrough(q) ? ', not healthy yet' : ', new')); });
-  $('wipe').hidden = !on; say('wipe', 'Start over'); introFit();
+  ticks.forEach((b, i) => { const q = record[i], md = mid(i + 1) || isLive(i + 1); b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : ''); b.setAttribute('aria-current', String(i + 1 === sel));
+    b.setAttribute('aria-label', CASES[i].who + (q === 2 ? ', healthy mouth' : md ? ', visit ' + (files[i + 1] && files[i + 1].visit || 1) + ' of 3' : seenThrough(q) ? ', not healthy yet' : ', new')); });
+  introFit();
 }
 // ---- your progress: what a student comes back to, and can show a teacher. Everything on it is counted from the visits finished on this device.
 function progress() {
@@ -784,17 +802,31 @@ $('seeProgress').addEventListener('click', () => { wake(); const p = progress();
 $('progBack').addEventListener('click', () => { $('progress').hidden = true; });
 $('progCopy').addEventListener('click', () => { const p = progress(), text = ['Mirror Hand, my progress', ...p.L.filter(Boolean), ...p.who.map(w => w[0] + ', ' + w[1]), 'These are the game\u2019s own numbers. They are not a grade.'].join('\n');
   const done = ok => say('progCopy', ok ? 'Copied' : 'Could not copy here'); try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); } });
-function begin() { if (!intro || !canPlay(sel)) return; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
-  intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = LEAN0; trayT = 0; keep(); swing(1.25); hud();
+function begin() { if (!intro || !canPlay(sel)) return; const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
+  intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
   if (learning() && !seen.size) enter(PLACES[0]); }   // the very first game opens straight on the front teeth: one lump, one tool
 $('go').addEventListener('click', () => { wake(); begin(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
-$('home').addEventListener('click', () => { wake(); const b = $('home'); if (seen.size && b.dataset.sure !== '1') { b.dataset.sure = '1'; return toast('This visit starts again when you come back. Tap once more to leave.', 3600); } home(); });
+$('home').addEventListener('click', () => { wake(); stopHere(); });
+// Every way out goes through one question, and the safe answer is the big one at the bottom. A tap next to it does nothing.
+let askDo = null;
+function ask(head, text, stay, go, act) { unhook(); hissOff(); $('toast').classList.remove('on'); say('askHead', head); say('askText', text); say('askStay', stay); say('askGo', go); askDo = act; document.body.classList.add('asking'); $('ask').hidden = false; }
+function unask() { $('ask').hidden = true; document.body.classList.remove('asking'); askDo = null; }
+$('askStay').addEventListener('click', () => { wake(); unask(); }); $('askGo').addEventListener('click', () => { wake(); const act = askDo; unask(); if (act) act(); });
+function stopHere() { if (ended) return home(); ask('Stop here for now?', firstOf(patient) + ' waits for you. Everything stays exactly as it is, and the clock stops too.', 'Keep cleaning', 'Back to the patients', home); }
+// A second tap straight after the first is the same tap. Many people tap twice, and the second one used to land on whatever had just come up under the finger.
+let deafTill = 0; const deaf = ms => { deafTill = Math.max(deafTill, performance.now() + ms); };
+document.addEventListener('click', e => { if (!e.isTrusted) return; if (performance.now() < deafTill) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (e.target.closest('button')) deaf(400); }, true);
+{ const came = new MutationObserver(list => { if (list.some(q => q.oldValue !== null && !q.target.hidden)) deaf(750); }); for (const id of ['done', 'advice', 'file', 'start', 'progress', 'ask']) came.observe($(id), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true }); }   // and while a new page has only just come up, nothing on it can be hit yet
+// The phone's own way back (a swipe from the edge, or the back button) asks as well, and does not throw the page away. Only on the patients' screen does a second one close the game.
+const armBack = () => { try { if (!history.state || !history.state.inside) history.pushState({ inside: true }, ''); } catch (e) {} };
+addEventListener('pointerup', armBack); addEventListener('click', armBack);
+addEventListener('popstate', () => { if (!$('progress').hidden) { $('progress').hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
 addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
 $('sharp').addEventListener('click', () => { try { localStorage.removeItem('mirrorhand.q'); } catch (e) {} quality(2); qHold = performance.now() + 2500; qN = qSum = 0; startScreen(); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
-$('wipe').addEventListener('click', () => { if ($('wipe').textContent === 'Start over') return say('wipe', 'Tap again to erase your patients');
-  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; pick(1); });
+$('wipe').addEventListener('click', () => ask('Erase everything?', 'All your patients, their visits and your progress would be gone. This cannot be undone.', 'Keep everything', 'Erase it all', () => {
+  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; kept = {}; $('progress').hidden = true; pick(1); }));
 document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('click', () => advise(b.dataset.advice)));
 
 // ---- every frame
@@ -802,7 +834,8 @@ let prev = performance.now();
 function frame(now) {
   const dt = Math.max(0, Math.min(.05, (now - prev) / 1000)), w = stage.clientWidth, h = stage.clientHeight; prev = now;
   // the booked time runs from the first place you lean in on; in the very first visit only once the first teeth are done
-  if (running && !ended && !intro && !calm && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
+  if (!intro && now - keptAt > 1500) { keptAt = now; saveNow(); }
+  if (running && !clockWaits && $('ask').hidden && !ended && !intro && !calm && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
   // where you look: the whole mouth, or leaned in on a place. Leaned in, the view slides along when the tip nears the edge.
   if (view === 'place') { const band = place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); scV += ((want - sc) * 49 - scV * 14) * dt; sc += scV * dt; poseFor(place, sc, goal); upp = goal.upp; }
   else { if ((intro || ended) && pid === null) { const want = spinAt + (CALMER.matches ? 0 : .34 * Math.sin(now / 2600)); spinV += ((want - spin) * (ended ? 5 : 22) - spinV * (ended ? 4.4 : 9)) * dt; spin += spinV * dt; } overPose(goal); }   // on the start screen the model sways a little, so you see that it is a thing and not a picture
@@ -852,7 +885,8 @@ function frame(now) {
 // The game times its own pictures: if fifty of them took longer than 26 ms each on average (under about 38 a second), it steps one level down and remembers that.
 let shown = 0, qHold = performance.now() + 2500, qN = 0, qSum = 0, fpsN = 0, fpsT = 0;
 const fpsEl = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(Object.assign(document.createElement('p'), { className: 'pill', id: 'fps' })) : null;
-document.addEventListener('visibilitychange', () => { qHold = performance.now() + 1500; qN = qSum = 0; });
+addEventListener('pagehide', () => saveNow());
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); qHold = performance.now() + 1500; qN = qSum = 0; });
 function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (gap < 10.5) return; shown = now; frame(now);
   if (fpsEl) { fpsN++; if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' pictures a second \u00b7 level ' + Q; fpsN = 0; fpsT = now; } }
   if (now < qHold || Q === 0) return; qSum += Math.min(gap, 1000); qN++;
@@ -861,10 +895,12 @@ function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (g
 { let n = CASES.findIndex((c, i) => mid(i + 1)); if (n < 0) n = played() ? CASES.findIndex((c, i) => record[i] !== 2) : 0; sel = Math.max(0, n) + 1; }
 if (Q < 2) quality(Q);
 sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
+// the page was closed in the middle of a visit, on purpose or not: you are back at the same teeth, with the same tool
+if (kept.open && isLive(kept.open)) { const p = kept.open; pick(p); begin(); if (!ended) toast(firstOf(p) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(); pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
-  fresh() { try { for (const k of ['file', 'files', 'record']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
+window.mirrorHand = { get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, tick(n) { for (let i = n || 20; i > 0; i--) frame(prev + 50); }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+  fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },
   skip(sec) { tLeft -= sec; }, get booked() { return booked; }, set calm(v) { calm = v; }, get chips() { return chips; }, get upp() { return upp; }, get form() { return formLines(); }, get quiet() { return [...quiet].map(pl => PLACES.indexOf(pl)); }, get state() { return { intro, learning: learning(), lesson: { have: [...lesson.have].join(' '), fresh: lesson.fresh, red: lesson.red, out: lesson.out, taught, on: inLesson() }, want: [...document.querySelectorAll('#tools .want')].map(b => b.dataset.tool || 'back').join('+'), weak, listens, care, told, hist, lastTold, press, soreShown: sore.filter(z => z.k > 0).length, visit, fog, crumbs: crumbs.length, sore: sore.map(z => [PLACES.indexOf(z.pl), +z.a.toFixed(1), +z.b.toFixed(1)]), checked: PLACES.map(p => p.checked), spin, lean, view, place: place && place.name, kind, tLeft, nicks, ended }; } };

@@ -91,7 +91,7 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 /* the end of a visit has no card either: the table is cleared under the words, and the mouth you worked on stays in view above them, turning a little */
 #done { position: absolute; inset: 0; z-index: 4; display: grid; align-items: end; pointer-events: none; }
 #done .card { pointer-events: auto; max-height: 82%; overflow-y: auto; padding: 84px 24px calc(env(safe-area-inset-bottom) + 20px); background: linear-gradient(rgba(207, 225, 222, 0), rgba(207, 225, 222, .98) 84px); }
-#done .card > div { animation: words .5s .25s cubic-bezier(.16, 1, .3, 1) backwards; }
+#done .card > div { animation: words .5s .1s cubic-bezier(.16, 1, .3, 1) backwards; }
 @keyframes words { from { opacity: 0; translate: 0 18px; } }
 .card {
   padding: 22px 24px 20px; font: 500 16px/1.4 var(--text);
@@ -152,7 +152,7 @@ body.intro .top, body.intro #hint { display: none; }
 .turn { position: absolute; top: 40%; width: 44px; height: 60px; padding: 0; background: none; color: rgba(18, 48, 47, .62); display: grid; place-items: center; }
 .turn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #prevWho { left: 2px; } #nextWho { right: 2px; }
-#calm, #wipe, #sharp { margin: 0 5px; padding: 6px 2px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+#calm, #sharp { margin: 2px 6px 0; min-height: 44px; padding: 6px 8px; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-height: 699px) { #start { padding-top: calc(env(safe-area-inset-top) + 14px); } #lead { margin-top: 8px; font-size: 15.5px; line-height: 1.35; } #start .foot { gap: 6px; }
   #whoName { font-size: 33px; } #whoSays { font-size: 16.5px; margin-top: 8px; } #whoAbout, #whoState { font-size: 14px; margin-top: 4px; } #go { height: 52px; margin-top: 13px; } }
 @media (prefers-reduced-motion: reduce) { #ticks button i { transition: none; } }
@@ -241,3 +241,15 @@ body.intro .top, body.intro #hint { display: none; }
 
 /* ?fps in the address shows how many pictures a second the phone manages, and at which level */
 #fps { position: absolute; left: 50%; translate: -50% 0; top: calc(env(safe-area-inset-top) + 2px); z-index: 9; padding: 3px 9px; font-size: 12px; white-space: nowrap; }
+
+/* ---- the one question before anything ends or is erased. The table is cleared under it, the clock stands still, and the safe answer is the dark button at the bottom. */
+#ask { position: absolute; inset: 0; z-index: 10; display: grid; align-items: end; }
+#ask[hidden] { display: none; }
+#ask .card { padding: 96px 24px calc(env(safe-area-inset-bottom) + 20px); background: linear-gradient(rgba(207, 225, 222, 0), rgba(207, 225, 222, .98) 90px); animation: words .35s cubic-bezier(.16, 1, .3, 1); }
+#ask .card p { font-size: 18px; max-width: 22em; }
+.card button.soft { background: rgba(18, 48, 47, .1); color: var(--ink); }
+.card button.soft + button { margin-top: 12px; }
+.card button.faint { color: rgba(18, 48, 47, .74); font-size: 16px; margin-top: 0; }
+body.asking .top, body.asking #tools, body.asking #finish, body.asking #form, body.asking #marks, body.asking #hint, body.asking .go { visibility: hidden; }
+#start .fine { font-size: 14.5px; }
+@media (prefers-reduced-motion: reduce) { #ask .card { animation: none; } }

@@ -10,7 +10,7 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body class="intro">
 
@@ -90,7 +90,7 @@
       <button type="button" id="go">Start</button>
     </div>
     <nav id="ticks" aria-label="Today's patients"></nav>
-    <p class="fine">A game in the making. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button> <button type="button" id="wipe" hidden>Start over</button></p>
+    <p class="fine">A game in the making. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button></p>
   </div>
 </section>
 
@@ -104,14 +104,24 @@
     <ol id="progWho"></ol>
     <p class="truth">These are the game’s own numbers, from the visits finished on this device. They are not a grade.</p>
     <button type="button" id="progCopy">Copy as text</button>
-    <button type="button" id="progBack" class="plain">Back</button>
+    <button type="button" id="progBack" class="plain">Back to the patients</button>
+    <button type="button" id="wipe" class="plain faint">Start over</button>
+  </div>
+</section>
+
+<section id="ask" hidden role="alertdialog" aria-labelledby="askHead" aria-describedby="askText">
+  <div class="card">
+    <h2 id="askHead"></h2>
+    <p id="askText"></p>
+    <button type="button" id="askGo" class="soft"></button>
+    <button type="button" id="askStay"></button>
   </div>
 </section>
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=18"></script>
-<script src="plaque.js?v=18"></script>
-<script src="game.js?v=18"></script>
+<script src="model/surface.js?v=19"></script>
+<script src="plaque.js?v=19"></script>
+<script src="game.js?v=19"></script>
 </body>
 </html>

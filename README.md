@@ -24,6 +24,8 @@ Every visit ends with a report: how clean, in how much of the booked time, one t
 
 The clock can be switched off on the start screen ("Play without a clock").
 
+Nothing you do by accident costs you anything. The visit is written down as it stands, every other second, so if the page closes you are back at the same teeth with the same tool, and the clock waits for your first touch. Leaving, finishing early and erasing each ask one question, with the safe answer as the big button. A second tap right after the first counts as the same tap, and the phone's back swipe asks before it leaves. This came from watching people past sixty tap twice or swipe and end up somewhere they did not mean to go.
+
 The eight patients, the booked times and every number in the game are a first draft by the people who built it. They are meant to be corrected by a dentist or a dental hygienist.
 
 ## How close it is to a real cleaning
@@ -52,6 +54,7 @@ What is made simple on purpose:
 - `index.html`, `style.css`, `game.js`: the whole game, plain JavaScript on three.js, no build step.
 - `model/build.py` and `model/tools.py`: make the teeth, gum, base, tray and tools in Blender, and measure the surface the tool tip slides on. Run from this folder with `blender -b --python model/build.py`. It writes `model/jaw.glb` and `model/surface.js`.
 - The picture has three levels, because phones differ a lot. The game times its own pictures and steps a level down by itself when they take too long (a smaller picture, then no cast shadow and no gloss), and remembers that on the device. "Sharper picture" on the start screen goes back up. On a screen that refreshes 120 times a second it draws 60. Add `?fps` to the address to see the pictures a second and the level. None of this has been timed on a real phone.
+- `plaque.js`: grows every piece of tartar on the spot where it lies. It follows the tooth, fills the gap, stops at the gum and thins out at its edge.
 - `vendor/`: three.js r147 and its glTF loader (MIT licence, see the notes at the top of those files).
 - `model/mouth.py`: makes the upper jaw and the tongue around that lower jaw. Run it after `build.py` with `blender -b --python model/mouth.py`. It writes `model/mouth.glb` and does not touch the lower jaw or the surface the tip slides on. It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has. A first try with cheeks, lips and a dark throat looked frightening and was thrown out.
 - Add `?model` to the address for the plaster model of the lower jaw alone, and `?plaster` for an all-plaster look.
