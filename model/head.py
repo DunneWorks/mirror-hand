@@ -19,6 +19,8 @@ for _ in range(3): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if a
 near = lambda v, r: v.co.y < -.3 and ((v.co.x / 1.5) ** 2 + (v.co.z - SEAM) ** 2) ** .5 < r
 for r, least in ((.36, .021), (.24, .012), (.15, .007)):
     bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(near(v, r) for v in e.verts) and e.calc_length() > least], cuts=1, smooth=.6, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+lidded = lambda v: v.co.y < -.3 and math.hypot((abs(v.co.x) - .178) / .125, (v.co.z - .237) / .075) < 1
+for least in (.03, .017): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(lidded(v) for v in e.verts) and e.calc_length() > least], cuts=1, smooth=.5, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
 g = [f for f in bm.faces if all(near(v, .2) and abs(v.co.x) < CORNER + .02 and abs(v.co.z - SEAM) < .08 for v in f.verts)]
 r = bmesh.ops.bisect_plane(bm, geom=list({x for f in g for x in (*f.verts, *f.edges, f)}), plane_co=(0, 0, SEAM), plane_no=(0, 0, 1), dist=1e-3)
 cut = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and all(abs(v.co.x) < CORNER for v in e.verts)]; bmesh.ops.split_edges(bm, edges=cut); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
@@ -37,7 +39,7 @@ parts.sort(key=len); bmesh.ops.delete(bm, geom=[v for p in parts[:-1] for v in p
 me = bpy.data.meshes.new('head'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('head', me); scene.collection.objects.link(o); print('FACES seen', len(me.polygons))
 # fewer faces away from the mouth
 w = o.vertex_groups.new(name='w'); V = np.array([v.co for v in me.vertices]); d = np.hypot(V[:, 0] / 1.5, V[:, 2] - SEAM); free = sm(.20, .42, d) * np.where(V[:, 2] > .1, 1, .8) ; free[V[:, 1] > -.2] = 1; free[(V[:, 2] < -.36) & (V[:, 1] < .05)] = .04      # the neck bends, so it keeps its points
-nose = np.hypot(V[:, 0], V[:, 2] - .02) < .16; free[nose & (V[:, 1] < -.5)] *= .35
+nose = np.hypot(V[:, 0], V[:, 2] - .02) < .16; free[nose & (V[:, 1] < -.5)] *= .35; free[(np.hypot((np.abs(V[:, 0]) - .178) / .13, (V[:, 2] - .237) / .075) < 1) & (V[:, 1] < -.3)] *= .12
 for i, k in enumerate(free): w.add([i], float(k), 'REPLACE')
 bpy.context.view_layer.objects.active = o; o.select_set(True); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .62; m.vertex_group = 'w'; m.vertex_group_factor = 1; bpy.ops.object.modifier_apply(modifier='d')
 
@@ -73,11 +75,17 @@ for _ in range(14):                                                       # the 
     for d_ in ((0, 1), (0, -1), (1, 0), (-1, 0)): r_ = np.roll(full, d_, (0, 1)); add += np.roll(col * full[:, :, None], d_, (0, 1)); ad2 += np.roll(nrm * full[:, :, None], d_, (0, 1)); ad3 += np.roll(where * full[:, :, None], d_, (0, 1)); c += r_
     g_ = ~full & (c > 0); col[g_] = add[g_] / c[g_][:, None]; nrm[g_] = ad2[g_] / c[g_][:, None]; where[g_] = ad3[g_] / c[g_][:, None]; full |= g_
 col[~full] = np.median(col[on], 0); hole = (np.hypot(*(np.stack(np.meshgrid(np.arange(TEX), np.arange(TEX)), -1) / TEX - pu[ix((0, -.72, SEAM))]).transpose(2, 0, 1)) < .09) & ~full; col[hole] = (.55, .30, .28)
+soft0 = lambda a: sum(np.roll(a, (i, j), (0, 1)) for i in range(-2, 3) for j in range(-2, 3)) / 5
 # closed eyes: nobody stares at you through the glasses. The lid is the skin around it, a little darker in the fold, with one line of lashes
 X, Z = np.abs(where[:, :, 0]), where[:, :, 2]; front = where[:, :, 1] < -.35
 ring = front & (np.hypot((X - .178) / .12, (Z - .235) / .065) < 1.15) & (np.hypot((X - .178) / .12, (Z - .235) / .065) > .98) & (Z < .24); lid = np.median(col[ring], 0) if ring.any() else np.array([.75, .58, .5])
 e = np.hypot((X - .178) / .105, (Z - .237) / .052); k = (sm(1.08, .72, e) * front)[:, :, None]; lash = np.exp(-((Z - (.222 + 1.9 * (X - .178) ** 2)) / .0042) ** 2) * sm(.078, .06, np.abs(X - .178)); fold = np.exp(-((Z - (.262 - 1.6 * (X - .178) ** 2)) / .005) ** 2) * sm(.08, .05, np.abs(X - .178))
-col = lerp(col, lid * (1 - .62 * lash - .04 * fold)[:, :, None], k); nrm = lerp(nrm, np.array([.5, .5, 1.]), (sm(1.9, 1.1, np.hypot((X - .178) / .105, (Z - .245) / .058)) * front)[:, :, None]); nrm = lerp(nrm, np.array([.5, .5, 1.]), sm(-.42, -.52, Z)[:, :, None])      # the neck of the source is a few big flat faces; its relief would show them
+out_ = X - .178; lineZ = .222 + 1.9 * out_ ** 2; rl = np.random.default_rng(11); hairs = np.zeros_like(X)
+for i in range(34):                                                       # one lash after the other, fanning out towards the temple and lying on the cheek
+    x0 = -.074 + .148 * (i + rl.uniform(-.3, .3)) / 33; long = rl.uniform(.021, .031) * (1 - .45 * (x0 < -.03)) * (1 - 2.2 * max(0, abs(x0) - .055) * 10 * .5); t_ = (lineZ + .001 - Z) / long; hairs = np.maximum(hairs, np.exp(-((out_ - x0 - (x0 * .42 + .005) * t_ - .006 * t_ ** 2) / .0021) ** 2) * (t_ > -.05) * (t_ < 1) * (1 - .75 * np.clip(t_, 0, 1)))
+lash = np.exp(-((Z - lineZ) / .0034) ** 2) * sm(.083, .058, np.abs(out_)); below = np.exp(-((Z - lineZ + .008) / .010) ** 2) * sm(.085, .05, np.abs(out_))
+lidc = lid * (1 - np.array([.10, .15, .13]) * (.55 * fold + .5 * below + .35 * sm(.0, .06, -out_))[:, :, None]) * (1 + .03 * soft0(np.random.default_rng(5).standard_normal((TEX, TEX)))[:, :, None])
+col = lerp(col, lidc, k); col = lerp(col, np.array([.20, .125, .095]), (np.maximum(.62 * lash, .74 * hairs) * front)[:, :, None]); nrm = lerp(nrm, np.array([.5, .5, 1.]), (sm(1.9, 1.1, np.hypot((X - .178) / .105, (Z - .245) / .058)) * front)[:, :, None]); nrm = lerp(nrm, np.array([.5, .5, 1.]), sm(-.42, -.52, Z)[:, :, None])      # the neck of the source is a few big flat faces; its relief would show them
 # the inside of the lips, in the free strip: from the red of the lip to the darker red of the cheek
 lips = front & (np.abs(where[:, :, 0]) < .09) & (np.abs(Z - SEAM) < .028) & (np.abs(Z - SEAM) > .012); red = np.median(col[lips], 0)
 d_ = (Z - SEAM) / .0075; k = (np.exp(-d_ ** 4) * sm(.19, .168, np.abs(where[:, :, 0])) * front)[:, :, None]; col = lerp(col, red * lerp(.80, 1, np.clip(np.abs(d_), 0, 1))[:, :, None], k); nrm = lerp(nrm, np.array([.5, .5, 1.]), k)      # the dark line between the lips tore into crumbs when they open; the groove itself makes the line when they are closed
@@ -102,6 +110,11 @@ C0 = game(V); C = C0.copy(); E = np.array([e.vertices[:] for e in me.edges]); mc
 def calm(D, m, n):
     for _ in range(n): s, c = np.zeros_like(D), np.bincount(E.ravel(), minlength=len(D)); np.add.at(s, E[:, 0], D[E[:, 1]]); np.add.at(s, E[:, 1], D[E[:, 0]]); D = lerp(D, s / np.maximum(c, 1)[:, None], m[:, None])
     return D
+# under each closed lid lies a round eye. The source had open eyes, and closing them in paint alone left a ridge like a roof
+for s in (-1, 1):
+    ex, ey = C0[:, 0] - s * .178 * S, C0[:, 1] - ((.240 - .03) * S + AT[1]); e_ = np.hypot(ex / 23., ey / 12.5); fr = V[:, 1] < -.3; flat_ = calm(C0, .9 * sm(1.3, 1.02, e_) * fr, 90)[:, 2]
+    C0[:, 2] = flat_ + fr * 3.2 * np.maximum(0, 1 - (e_ / 1.02) ** 2) ** 1.25
+C = C0.copy()
 # the chair tips the head back, so below the jaw her neck bends, gets longer, and runs under the shirt where the old neck did
 ys_ = np.arange(-95, 12, 3.); mf = (np.abs(C0[:, 0]) < 9); fl = np.array([np.max(C0[mf & (np.abs(C0[:, 1] - y) < 4), 2], initial=-60) for y in ys_]); fl = np.convolve(np.pad(fl, 3, 'edge'), np.ones(7) / 7, 'valid')
 nk = sm(5, -26, C0[:, 1]); y1 = C0[:, 1] + np.minimum(0, C0[:, 1] - 2) * .48; lift = throat(0 * y1, y1) - np.interp(C0[:, 1], ys_, fl); z1 = C0[:, 2] + lift * nk; C[:, 1] = y1; C[:, 2] = lerp(z1, throat(C0[:, 0], y1) - .6, sm(-50, -84, y1) * (C0[:, 2] > -100)); C = calm(C - C0, sm(4, -8, C0[:, 1]), 4) + C0
@@ -153,6 +166,14 @@ for q in (nc, no, nl): q[base:] += (0, 0, .7); q /= np.linalg.norm(q, axis=1)[:,
 print('NORMALS up', (no[:base][np.abs(O[:base, 0]) < 20][:, 2]).mean())
 
 q = C[tri]; n1 = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); q = O[tri]; n2 = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); g = (unit(n2) * unit(no[tri].sum(1))).sum(1); far_ = (tri < base).all(1); bad = np.where(far_ & (g < .1) & (bd[np.minimum(tri, base - 1)].min(1) < 15))[0]; print('FOLDED', len(bad), [(C[tri[b]].mean(0).round(1).tolist(), O[tri[b]].round(1).tolist(), round(float(g[b]), 2)) for b in bad[:6]])
+
+# ---- the neck, drawn into the relief, because its faces are too big for it: the two long muscles from behind the ears to the breastbone, the hollow between them, the soft bump of the throat and two fine creases
+ok = owner >= 0; Gp = np.zeros((TEX, TEX, 3)); Gp[ok] = (C[:base][T[owner[ok]]] * bar[ok][:, :, None]).sum(1); gx_, gy_ = np.abs(Gp[:, :, 0]), Gp[:, :, 1]; on_neck = ok * sm(-24, -44, gy_) * sm(-60, -45, Gp[:, :, 2]); way = np.interp(-gy_, [30, 60, 90, 118, 135], [45, 37, 25, 11, 5]); wob = soft(np.random.default_rng(9).standard_normal((TEX, TEX, 1)), 24)[:, :, 0] * 40
+crease = sum(a_ * np.exp(-((gy_ - y0 - .0052 * gx_ ** 2 - 1.2 * wob) / 1.15) ** 2) * np.clip(.55 + 1.6 * wob * s_, 0, 1) * sm(36, 8, gx_ + 9 * s_ * np.sign(Gp[:, :, 0])) for a_, y0, s_ in ((1, -63, 1), (.7, -88, -1)))
+Hn = on_neck * (4.6 * np.exp(-((gx_ - way) / 5.6) ** 2) + 1.9 * np.exp(-(gx_ / 8.5) ** 2 - ((gy_ + 84) / 12) ** 2) - 2.6 * np.exp(-(gx_ / 9) ** 2 - ((gy_ + 124) / 11) ** 2) - .30 * crease)
+inside = ok & np.roll(ok, 2, 0) & np.roll(ok, -2, 0) & np.roll(ok, 2, 1) & np.roll(ok, -2, 1); sl = []
+for ax in (1, 0): step = np.linalg.norm(np.gradient(Gp, axis=ax), axis=2); sl.append(np.where(inside, np.clip(-np.gradient(Hn, axis=ax) / np.maximum(step, .05), -.7, .7), 0))
+nv = nrm * 2 - 1; nv[:, :, 0] += sl[0]; nv[:, :, 1] += sl[1]; nrm = unit(nv) * .5 + .5; col = col * (1 - on_neck[:, :, None] * (crease[:, :, None] * np.array([.035, .075, .075]) + (.13 * np.exp(-((gx_ - way + 9.5) / 5) ** 2) + .06 * np.exp(-((gx_ - way - 9) / 5) ** 2) + .15 * np.exp(-(gx_ / 9) ** 2 - ((gy_ + 126) / 12) ** 2))[:, :, None] * np.array([.8, 1, 1.05]))); print('NECK relief', np.abs(sl[0]).max().round(2), on_neck.mean().round(3))
 
 # ---- one small file: both places of every point, one layout, two pictures
 key = np.concatenate([tri.reshape(-1, 1), np.round(tuv.reshape(-1, 2) * 65535)], 1).astype('i8'); uq, idx = np.unique(key, axis=0, return_inverse=True); idx = idx.ravel(); p = uq[:, 0]; n8 = lambda n: np.pad(np.round(n[p] * 127).astype('i1'), ((0, 0), (0, 1)))
