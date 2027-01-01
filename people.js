@@ -18,8 +18,8 @@ window.makePeople = async (T, o) => {
   const knit = (() => { const c = document.createElement('canvas'), N = 64; c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N); for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k += 4) { const u = i / N, v = j / N, s = Math.abs(u - .5) * 2, f = ((v + s * .55) % 1 + 1) % 1, h = Math.pow(Math.max(0, Math.sin(Math.PI * f)), .6) * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, s * 1.0 + .0))), .5); im.data[k] = im.data[k + 1] = im.data[k + 2] = 60 + 190 * h; im.data[k + 3] = 255; } x.putImageData(im, 0, 0); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; })();
   // A patient with a photograph sits there as a real person instead. The pictures are generated, nobody in them exists. mouth: where the lips are, as a part of the
   // width and the height; face: from the lips to the edge of the face, as a part of the height. If a picture does not load, the modelled patient sits there as before.
-  const PHOTOS = { anna: { src: 'people/anna.webp?v=26', mouth: [.571, .3745], face: .075 } };
-  const photo = await Promise.all(WHO.map(async ([k]) => { const p = PHOTOS[k]; if (!p || !o.photos) return null; const img = new Image(); img.alt = ''; img.draggable = false; 
+  const PHOTOS = { anna: { src: 'people/anna.webp?v=26', mouth: [.571, .3745], face: .075 }, paul: { src: 'people/paul.webp?v=26', mouth: [.573, .385], face: .075 } };
+  const photo = await Promise.all(WHO.map(async ([k]) => { const p = PHOTOS[k]; if (!p || !o.photos) return null; const img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'sync'; 
     if (!await new Promise(ok => { img.onload = () => ok(true); img.onerror = () => ok(false); setTimeout(() => ok(false), 8000); img.src = p.src; })) return null; o.photos.appendChild(img); return { img, w: img.naturalWidth, h: img.naturalHeight, mouth: p.mouth, face: p.face, op: 0 }; }));
   const plain = toy(), cloth = toy(), hand = toy(), scene = new T.Scene(), cam = new T.PerspectiveCamera(20, 1, .1, 200), TAN = Math.tan(Math.PI / 18); scene.environment = o.environment;
   scene.add(new T.HemisphereLight(0xffffff, 0x9fb4b0, .5));
@@ -37,7 +37,7 @@ window.makePeople = async (T, o) => {
   for (const [k] of WHO) { const l = ['head_', 'eyes_', 'shut_', 'open_'].map(n => part[n + k]), [, e, , o2] = l; for (const n of l) n.visible = n.castShadow = false; l[0].castShadow = true; e.userData.y = e.scale.y; o2.userData.s = o2.scale.x; o2.userData.z = o2.position.z; inner.add(...l); }
   // the mouth is closed until you tap it: k goes from 0, closed, to 1, open
   const open = k => { const n = WHO[who][0], m2 = part['open_' + n]; part['shut_' + n].visible = k < .12; m2.visible = k >= .12; m2.scale.set(m2.userData.s * (.72 + .28 * k), m2.userData.s * k, m2.userData.s); m2.position.z = m2.userData.z + .05 * (1 - k); };
-  let now = 0, who = -1, next = -1, side = 0, slide = 1, half = 0, turn = 0, turnV = 0, held = false, blink = 2, fly = -1, done = null, veilK = 0, face = -1, a = 120, b = 480, A = 120, B = 480, was = '', away = 0;
+  let now = 0, who = -1, next = -1, side = 0, slide = 1, half = 0, turn = 0, turnV = 0, held = false, blink = 2, fly = -1, done = null, veilK = 0, face = -1, from = -1, come = 1, way = 1, a = 120, b = 480, A = 120, B = 480, was = '', away = 0;
   const pos = V(0, 0, 0), tgt = V(0, 0, 0), m = V(0, 0, 0), q = V(0, 0, 0), up = V(0, 0, 0), e = V(0, 0, 0);
   function wear(i) { if (who >= 0) for (const n of ['head_', 'eyes_', 'shut_', 'open_']) part[n + WHO[who][0]].visible = false; who = i; const [k, c, s] = WHO[i]; part['head_' + k].visible = part['eyes_' + k].visible = true; open(0); cloth.color.copy(col(c)).multiplyScalar(.5); hand.color.copy(col(s)); blink = 1.2; }
   // how a photograph lies on the screen: it covers it, a little larger than needed, with the mouth as near to the middle of the free part as the picture allows
@@ -45,11 +45,13 @@ window.makePeople = async (T, o) => {
     return { s, x, y, W, mx: x + p.mouth[0] * W, my: y + p.mouth[1] * H, r: p.face * H }; };
   function pictures(rt, mode, w, h) {
     if (!o.photos) return; const top = mode === 'chair' ? photo[face] : null; let most = 0;
-    for (const p of photo) if (p) { if (mode !== 'chair') p.op = 0; else if (p === top) p.op = veilK >= 1 || o.calmer.matches || now < .1 ? 1 : Math.min(1, p.op + rt * 3.6); else if (!top || top.op >= 1) p.op = Math.max(0, p.op - (top ? 1 : rt * 3.6));
-      p.img.style.opacity = ease(p.op).toFixed(3); p.img.style.zIndex = p === top ? 2 : 1; most = Math.max(most, p.op); if (!p.op) continue;
-      const f = frameOf(p, w, h); let z = 1, mx = f.mx + turn * w * .03, my = f.my;
+    if (mode !== 'chair') { come = 1; from = -1; } if (come < 1) { come = Math.min(1, come + rt / .42); if (come >= 1) from = -1; } const gone = ease(come), old = from >= 0 ? photo[from] : null;
+    for (const p of photo) if (p) { if (mode !== 'chair') p.op = 0; else if (old && (p === top || p === old)) p.op = 1; else if (p === top) p.op = veilK >= 1 || o.calmer.matches || now < .1 ? 1 : Math.min(1, p.op + rt * 3.6); else if (!top || top.op >= 1) p.op = Math.max(0, p.op - (top ? 1 : rt * 3.6));
+      p.img.style.opacity = Math.max(.002, ease(p.op)).toFixed(3);   // never quite 0: then the phone keeps the picture ready, and it does not flash when it comes in
+      p.img.style.zIndex = p === top ? 2 : 1; most = Math.max(most, p.op); if (!p.op) continue;
+      const f = frameOf(p, w, h); let z = 1, mx = f.mx + turn * w * .03, my = f.my; const aside = old ? way * f.W * (p === top ? 1 - gone : p === old ? -gone : 0) : 0;
       if (p === top && fly >= 0) { const k = ease(fly); z = Math.pow(4.4, k); mx += (w / 2 - mx) * Math.min(1, k * 1.2); my += (h / 2 - my) * Math.min(1, k * 1.2); }
-      p.img.style.transform = 'translate(' + (mx - (f.mx - f.x) * z).toFixed(2) + 'px,' + (my - (f.my - f.y) * z).toFixed(2) + 'px) scale(' + (f.s * z).toFixed(4) + ')'; p.img.className = f.W < w ? 'soft' : ''; }
+      p.img.style.transform = 'translate(' + (mx + aside - (f.mx - f.x) * z).toFixed(2) + 'px,' + (my - (f.my - f.y) * z).toFixed(2) + 'px) scale(' + (f.s * z).toFixed(4) + ')'; p.img.className = f.W < w ? 'soft' : ''; }
     o.photos.hidden = most <= 0; o.photos.style.backgroundColor = 'rgba(200,211,207,' + ease(most).toFixed(3) + ')'; }
   // while you look at the whole mouth, the photograph is the wall behind the table, a little out of focus, and it fades when you lean in
   const back = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: null }, box: { value: new T.Vector4() }, k: { value: 1 } },
@@ -62,13 +64,14 @@ window.makePeople = async (T, o) => {
   const me = { scene, cam, key, get photo() { return face >= 0 && !!photo[face]; }, backScene, backCam, get flying() { return fly >= 0; }, get who() { return face; }, get covered() { return face >= 0 && !!photo[face] && photo[face].op >= 1; }, get sliding() { return slide < 1; },
     // the next patient: this one leaves to one side, the other comes in from the other side
     show(i, push) { if (fly >= 0) return; const was = face; face = i;
+      if (photo[i] && was >= 0 && photo[was] && was !== i && push && !o.calmer.matches) { from = was; come = 0; way = push; } else if (was !== i) { from = -1; come = 1; }   // from one photograph to the next they slide, like pictures you swipe. Faded, one face would melt into the other
       if (photo[i] && who >= 0) { if (slide < 1) { if (!half) wear(next); slide = 1; all.position.x = 0; } return; }   // the photograph fades in over whoever was there
       if (who < 0 || photo[i] || (was >= 0 && photo[was]) || !push || o.calmer.matches) { wear(i); slide = 1; half = 1; all.position.x = 0; return; } if (i === who && slide >= 1) return; next = i; side = push; slide = 0; half = 0; },
     area(top, bottom) { a = top; b = bottom; },     // the part of the screen the words leave free
     drag(dx) { held = true; turnV = 0; turn = clamp(turn + dx * .006, -.7, .7); }, drop() { held = false; },
     // is this spot on the face? The whole face counts, because a small target is hard to hit with a thumb
-    hit(x, y, w, h) { if (fly >= 0 || slide < 1) return false; if (photo[face]) { const f = frameOf(photo[face], w, h); return Math.hypot(x - f.mx, y - (f.my - f.r * .5)) < Math.max(44, f.r * 1.35); } mouth.getWorldPosition(m).project(cam); q.set(0, .7, 0); inner.localToWorld(q).project(cam); const mx = (m.x + 1) / 2 * w, my = (1 - m.y) / 2 * h, size = Math.max(44, Math.abs((1 - q.y) / 2 * h - my)); return Math.hypot(x - mx, y - (my - size * .35)) < size * .95; },
-    go(then) { if (fly >= 0) return; if (slide < 1 && half === 0) wear(next); slide = 1; all.position.x = 0; done = then; if (o.calmer.matches) { me.land(); return; } fly = 0; },
+    hit(x, y, w, h) { if (fly >= 0 || slide < 1 || come < 1) return false; if (photo[face]) { const f = frameOf(photo[face], w, h); return Math.hypot(x - f.mx, y - (f.my - f.r * .5)) < Math.max(44, f.r * 1.35); } mouth.getWorldPosition(m).project(cam); q.set(0, .7, 0); inner.localToWorld(q).project(cam); const mx = (m.x + 1) / 2 * w, my = (1 - m.y) / 2 * h, size = Math.max(44, Math.abs((1 - q.y) / 2 * h - my)); return Math.hypot(x - mx, y - (my - size * .35)) < size * .95; },
+    go(then) { if (fly >= 0) return; come = 1; from = -1; if (slide < 1 && half === 0) wear(next); slide = 1; all.position.x = 0; done = then; if (o.calmer.matches) { me.land(); return; } fly = 0; },
     land() { fly = -1; veilK = 1; const f = done; done = null; if (f) f(); },
     hide() { away = 1; },   // after the flight they are not there at first, and then come up behind the table
     back() { fly = -1; done = null; veilK = 1; turn = turnV = 0; },
@@ -99,7 +102,7 @@ window.makePeople = async (T, o) => {
       if (fly >= 0) { const k = fly * fly * (3 - 2 * fly), zoom = Math.pow(.85 / d, k); q.set(0, .08, 1).normalize(); e.lerp(q, k).normalize(); tgt.lerp(m, Math.min(1, ease(Math.min(1, fly * 1.5)))); pos.copy(tgt).addScaledVector(e, d * zoom); }
       cam.position.copy(pos); cam.lookAt(tgt); cam.updateMatrixWorld();
       // a quiet ring on the mouth says where to tap
-      const show = mode === 'chair' && fly < 0 && slide >= 1 && o.canTap(); o.ring.hidden = !show; if (show && photo[face]) { const f = frameOf(photo[face], w, h); o.ring.style.transform = 'translate(' + (f.mx + turn * w * .03).toFixed(1) + 'px,' + f.my.toFixed(1) + 'px) scale(' + clamp(f.r * .95 / 58, .6, 1.15).toFixed(3) + ')'; } else if (show) { m.project(cam); o.ring.style.transform = 'translate(' + ((m.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - m.y) / 2 * h).toFixed(1) + 'px) scale(' + clamp(1.02 / per / 58, .55, 1.15).toFixed(3) + ')'; } } };
+      const show = mode === 'chair' && fly < 0 && slide >= 1 && come >= 1 && o.canTap(); o.ring.hidden = !show; if (show && photo[face]) { const f = frameOf(photo[face], w, h); o.ring.style.transform = 'translate(' + (f.mx + turn * w * .03).toFixed(1) + 'px,' + f.my.toFixed(1) + 'px) scale(' + clamp(f.r * .95 / 58, .6, 1.15).toFixed(3) + ')'; } else if (show) { m.project(cam); o.ring.style.transform = 'translate(' + ((m.x + 1) / 2 * w).toFixed(1) + 'px,' + ((1 - m.y) / 2 * h).toFixed(1) + 'px) scale(' + clamp(1.02 / per / 58, .55, 1.15).toFixed(3) + ')'; } } };
   part.cloth.userData.z = part.cloth.position.z; part.hands.userData.y = part.hands.position.y;
   return me;
 };
