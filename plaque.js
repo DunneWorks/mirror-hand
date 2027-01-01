@@ -37,7 +37,7 @@ window.makePlaque = (T, on) => {
   const RHO = [0, .36, .64, .85, 1];       // the rings of points, closer together toward the edge, where the thickness changes fastest
 
   function build(o, film) {
-    const K = KIND[o.form === 'ledge' && o.layers < 2 ? 'thin' : o.form || ''], NA = K.n, NR = RHO.length - 1, n = 1 + NR * NA, W = o.r * K.w, H = o.r * K.h, seed = o.s * 13.7 + o.y * 5.1 + (o.side ? 91 : 0);
+    const K = KIND[o.form === 'ledge' && o.layers < 2 ? 'thin' : o.form || ''], NA = K.n, NR = RHO.length - 1, n = 1 + NR * NA, W = o.r * K.w, H = o.r * K.h, seed = o.s * 13.7 + o.y * 5.1 + (o.side & 1 ? 91 : 0) + (o.side > 1 ? 47 : 0);
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), uv = new Float32Array(n * 2), idx = [], inv = o.quat.clone().invert(), deep = (s, y) => on.depthAt(o.side, s, y);
     const g0 = on.gumAt(o.side, o.s), down = o.form ? 0 : Math.max(0, o.y - g0 - H * .8), reach = o.form === 'wedge' ? .9 : .6, thick = film ? .10 : 1;
     let dip = g0; for (let d = -3; d <= 3; d += .5) dip = Math.min(dip, on.gumAt(o.side, o.s + d));                                  // where the gum is lowest nearby: how far it stands above that tells us we are at the point of gum between two teeth
@@ -57,7 +57,7 @@ window.makePlaque = (T, on) => {
       const near = 1 - sm(.1, 2.4, y - gum), crust = o.form === 'ledge' && !film ? (o.layers < 2 ? .55 : 1) : o.form === 'wedge' && !film ? .35 : 0;
       col[k * 4] = crust * clamp(body * (.6 + .6 * grain), 0, 1); col[k * 4 + 1] = near; col[k * 4 + 2] = fine; col[k * 4 + 3] = rho >= 1 ? 0 : clamp(1 - Math.pow(rho, 1.5), 0, 1) * (1 - (o.form === 'wedge' ? .5 : .95) * sm(.25, .8, fill)) * (1 - (o.form ? .45 : .85) * tip * (1 - sm(.3, 1.3, y - gum))) * sm(.3, 1.5, on.topAt(o.side, s) - y);
     }
-    const inward = o.side ? 1 : 0;   // the arch runs the other way round when it is seen from the tongue side, so the faces turn with it
+    const inward = o.side & 1;   // the arch runs the other way round when it is seen from the tongue side, so the faces turn with it
     const tri = (a, b, c) => inward ? idx.push(a, b, c) : idx.push(a, c, b);
     for (let i = 0; i < NA; i++) { const j = (i + 1) % NA; tri(0, 1 + i, 1 + j); for (let r = 0; r < NR - 1; r++) { const a = 1 + r * NA + i, b = 1 + r * NA + j; tri(a, a + NA, b + NA); tri(a, b + NA, b); } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 4)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();

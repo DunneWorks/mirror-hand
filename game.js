@@ -42,15 +42,15 @@ const TUNE = {
 };
 
 // ---- the arch the teeth sit on: a quarter ellipse each side, then straight back. Lengths are roughly millimetres.
-const RX = 25, RZ = 36, tab = [{ u: 0, s: 0 }];
-{ let s = 0, px = 0, pz = RZ; for (let i = 1; i <= 400; i++) { const u = i / 400 * Math.PI / 2, x = RX * Math.sin(u), z = RZ * Math.cos(u); s += Math.hypot(x - px, z - pz); tab.push({ u, s }); px = x; pz = z; } }
-const ARC = tab[400].s;
-function arch(sSigned) {  // a point on the arch, s millimetres along it from the middle, and the direction pointing out of the mouth
-  const s = Math.abs(sSigned), sg = sSigned < 0 ? -1 : 1; let x, z, nx, nz;
+const bow = (RX, RZ) => { const tab = [{ u: 0, s: 0 }]; let s = 0, px = 0, pz = RZ; for (let i = 1; i <= 400; i++) { const u = i / 400 * Math.PI / 2, x = RX * Math.sin(u), z = RZ * Math.cos(u); s += Math.hypot(x - px, z - pz); tab.push({ u, s }); px = x; pz = z; } return { RX, RZ, tab, ARC: tab[400].s }; };
+const BOWS = [bow(25, 36), window.JAW_UP ? bow(window.JAW_UP.rx, window.JAW_UP.rz) : null];   // the lower row, and the slightly wider upper row
+function arch(sSigned, up) {  // a point on the arch, s millimetres along it from the middle, and the direction pointing out of the mouth. up: 1 for the upper teeth
+  const { RX, RZ, tab, ARC } = BOWS[up || 0], s = Math.abs(sSigned), sg = sSigned < 0 ? -1 : 1; let x, z, nx, nz;
   if (s <= ARC) { let i = 1; while (tab[i].s < s) i++; const a = tab[i - 1], b = tab[i], u = a.u + (b.u - a.u) * (s - a.s) / (b.s - a.s); x = RX * Math.sin(u); z = RZ * Math.cos(u); const gx = x / (RX * RX), gz = z / (RZ * RZ), l = Math.hypot(gx, gz); nx = gx / l; nz = gz / l; }
   else { x = RX; z = -(s - ARC); nx = 1; nz = 0; }
   return { x: sg * x, z, nx: sg * nx, nz };
 }
+const sink = (v, g) => { if (inChair) v.z -= g; else v.y -= g; };   // somebody who lies down: loose bits fall towards the throat
 const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---- renderer, light, room
@@ -146,8 +146,8 @@ if (!CAST) Object.assign(enamel, { bumpMap: enamelRelief, bumpScale: .035, rough
 
 // ---- the model: teeth, gum and plaster base. model/build.py makes them in Blender and saves them as model/jaw.glb.
 const REAL = !CAST && !new URLSearchParams(location.search).has('model');
-const model = name => new Promise((ok, no) => new T.GLTFLoader().load(name, ok, undefined, no)), wanted = { jaw: model('model/jaw.glb?v=4'), tongue: REAL ? model('model/tongue.glb?v=1') : null, room: REAL ? new Promise(ok => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); setTimeout(() => ok(null), 6000); img.src = 'model/practice.webp?v=26'; }) : null };   // all asked for at once, so the phone waits for the slowest one only
-if (wanted.tongue) wanted.tongue.catch(() => {});
+const model = name => new Promise((ok, no) => new T.GLTFLoader().load(name, ok, undefined, no)), wanted = { jaw: model('model/jaw.glb?v=4'), tongue: REAL ? model('model/tongue.glb?v=1') : null, chair: REAL && window.JAW_UP && !new URLSearchParams(location.search).has('tray') ? model('model/chair.glb?v=31') : null, room: REAL ? new Promise(ok => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); setTimeout(() => ok(null), 6000); img.src = 'model/practice.webp?v=26'; }) : null };   // all asked for at once, so the phone waits for the slowest one only
+for (const k of ['tongue', 'chair']) if (wanted[k]) wanted[k].catch(() => {});
 const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, mark: markMat, tray: trayMat }, made = {};
 { say('hint', 'Getting the chair ready\u2026');
   const file = await wanted.jaw.catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
@@ -189,6 +189,25 @@ if (REAL) {
   for (const o of file.scene.children.slice()) { if (!o.isMesh) continue; o.material = M2[o.material.name] || bodyMat; o.receiveShadow = true; o.castShadow = false; made[o.name] = o; (/^up_/.test(o.name) ? upInner : soft).add(o); }
   made.base.material = bodyMat;
 } else { made.base.material = made.base.material.clone(); made.base.material.vertexColors = false; }  // in the plaster look the base is plaster all over
+// ---- the patient in the chair (model/chair.py). On the start screen the lower jaw stands on the tray. Once a patient is called in they lie in the chair, and you sit on the
+// stool behind them: the world stays as it is, with the ceiling up, and the mouth is laid down in it. Both jaws keep their own space, in which the teeth stand up and the
+// arch lies flat, so everything that knows about teeth works the same for both. The upper one is the same kind of jaw, turned over and opened. If this file does not
+// load, the game goes on with the lower jaw on the tray, as it was.
+const SET = ROOM && wanted.chair ? await wanted.chair.catch(() => null) : null, STOOL = !!SET, lying = new T.Group(), jaws = [new T.Group(), new T.Group()], chairSet = []; let inChair = false;
+scene.add(lying); lying.add(jaws[0], jaws[1]); lying.matrixAutoUpdate = jaws[1].matrixAutoUpdate = false;
+for (const k in made) if (/^(tooth|gum|base)/.test(k)) jaws[0].add(made[k]); jaws[0].add(soft);
+const LIE = new T.Matrix4().set(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1), STAND = new T.Matrix4();   // x to the patient's left becomes left for you behind them, the front of the mouth points at the ceiling, the nose at you
+const cloth = new T.MeshPhysicalMaterial({ color: 0x6fa3a8, roughness: .92, metalness: 0, envMapIntensity: .32, vertexColors: true, side: T.DoubleSide, sheen: .55, sheenRoughness: .6, sheenColor: new T.Color(0xcfe3e4), bumpMap: relief(256, 256, (u, v) => .5 + .22 * Math.sin(u * 2 * Math.PI * 64) * Math.sin(v * 2 * Math.PI * 64) + .3 * (noise2(u, v, 47) - .5)), bumpScale: .045 });
+const silicone = new T.MeshPhysicalMaterial({ color: 0xe9f0ef, roughness: .3, metalness: 0, clearcoat: .5, clearcoatRoughness: .25, envMapIntensity: .55, vertexColors: true }), film0 = new T.MeshPhysicalMaterial({ color: 0xf3f8f7, roughness: .22, metalness: 0, transparent: true, opacity: .2, depthWrite: false, envMapIntensity: .9 });
+const wetRelief = relief(256, 256, (u, v) => .5 + .5 * (noise2(u, v, 11) - .5) + .3 * (noise2(u, v, 27) - .5));
+const cheekMat = new T.MeshPhysicalMaterial({ color: 0xf2c4c2, roughness: .52, metalness: 0, envMapIntensity: .3, vertexColors: true, side: T.DoubleSide, clearcoat: .3, clearcoatRoughness: .45, bumpMap: wetRelief, bumpScale: .05 }), palateMat = new T.MeshPhysicalMaterial({ color: 0xffdcd8, roughness: .48, metalness: 0, envMapIntensity: .35, vertexColors: true, side: T.DoubleSide, clearcoat: .35, clearcoatRoughness: .4, bumpMap: wetRelief, bumpScale: .03 });
+const chairTongue = new T.MeshPhysicalMaterial({ color: 0xfbd3d0, roughness: .56, metalness: 0, envMapIntensity: .32, vertexColors: true, clearcoat: .28, clearcoatRoughness: .42, bumpMap: relief(256, 256, (u, v) => .5 + .7 * (noise2(u, v, 43) - .5) + .35 * (noise2(u, v, 90) - .5)), bumpScale: .085 });
+let tongueIn = null, cheekOut = [0, 0, 0]; document.body.classList.toggle('stool', STOOL);
+if (STOOL) { const q = window.JAW_UP.turn, M3 = { enamel, gum: gumMat, cheek: cheekMat, palate: palateMat, tongue: chairTongue, ring: silicone, film: film0, cloth };
+  jaws[1].matrix.makeTranslation(0, q.hy, q.hz).multiply(new T.Matrix4().makeRotationX(-q.open)).multiply(new T.Matrix4().makeTranslation(0, q.y - q.hy, -q.hz)).multiply(new T.Matrix4().makeScale(1, -1, 1)); jaws[1].visible = false;
+  for (const m of [cheekMat, palateMat, chairTongue]) soften(m, .42, .2, .18);
+  for (const o of SET.scene.children.slice()) { if (!o.isMesh) continue; o.material = M3[o.material.name] || bodyMat; o.receiveShadow = o.name !== 'film'; o.castShadow = /^(up_tooth|up_gum|ring)/.test(o.name); const up = /^(up_|palate)/.test(o.name); if (up) jaws[1].add(o); else { jaws[0].add(o); chairSet.push(o); o.visible = false; } if (/^up_/.test(o.name)) made[o.name] = o; if (o.name === 'tongue') tongueIn = o; } }
+const world = (up, v) => v.applyMatrix4(jaws[up].matrixWorld), worldDir = (up, v) => { const e = jaws[up].matrixWorld.elements, { x, y, z } = v; return v.set(e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z).normalize(); };   // from a jaw's own space into the room
 const LEAN0 = REAL ? .70 : .93, LEAN1 = REAL ? .82 : 1.19;   // a real mouth is looked into from the front, through the lips; the teaching model from higher up
 const teeth = JAW.teeth;
 
@@ -204,19 +223,20 @@ const mapOf = sides => [0, 1].map(side => {
   for (let i = 0; i < NS; i++) { let last = NaN; for (let j = 0; j < NY; j++) { const k = i * NY + j; if (isNaN(Q[k])) Q[k] = last; else last = Q[k]; } last = NaN; for (let j = NY - 1; j >= 0; j--) { const k = i * NY + j; if (isNaN(Q[k])) Q[k] = last; else last = Q[k]; } }
   for (let i = 0; i < NS; i++) if (isNaN(Q[i * NY])) { let src2 = -1; for (let k = 1; k < NS && src2 < 0; k++) { if (i - k >= 0 && !isNaN(Q[(i - k) * NY])) src2 = i - k; else if (i + k < NS && !isNaN(Q[(i + k) * NY])) src2 = i + k; } for (let j = 0; j < NY; j++) Q[i * NY + j] = src2 < 0 ? 4 : Q[src2 * NY + j]; }
   return { Q, gum, top };
-}), MAP = mapOf(JAW.sides);
+}), MAP = mapOf(JAW.sides).concat(STOOL ? mapOf(window.JAW_UP.sides) : []);   // 0 and 1: inside and outside of the lower teeth. 2 and 3: the same for the upper teeth
 const col = (arr, s) => { const f = clamp((s - S0) / DS, 0, NS - 1.001), i = f | 0, t = f - i; return arr[i] * (1 - t) + arr[i + 1] * t; };
 const gumAt = (side, s) => col(MAP[side].gum, s), topAt = (side, s) => col(MAP[side].top, s);
 function depthAt(side, s, y) { const Q = MAP[side].Q, f = clamp((s - S0) / DS, 0, NS - 1.001), g = clamp((y - Y0) / DY, 0, NY - 1.001), i = f | 0, j = g | 0, u = f - i, v = g - j;
   return (Q[i * NY + j] * (1 - v) + Q[i * NY + j + 1] * v) * (1 - u) + (Q[(i + 1) * NY + j] * (1 - v) + Q[(i + 1) * NY + j + 1] * v) * u; }
-function onSurface(side, s, y, lift) { const a = arch(s), q = (depthAt(side, s, y) + (lift || 0)) * (side ? -1 : 1); return V(a.x - a.nx * q, y, a.z - a.nz * q); }
+function onSurface(side, s, y, lift) { const a = arch(s, side >> 1), q = (depthAt(side, s, y) + (lift || 0)) * (side & 1 ? -1 : 1); return V(a.x - a.nx * q, y, a.z - a.nz * q); }
+const inRoom = (side, s, y, lift) => world(side >> 1, onSurface(side, s, y, lift));   // the same spot, where it is in the room
 
 // ---- teeth are not one colour: warmer at the neck by the gum, and a little grey and glassy at the biting edge. Painted once onto each tooth.
-if (!CAST) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS));
-  const slits = JAW.teeth.slice(1).map((t, i) => { const a = JAW.teeth[i], b = t; return (a.s + a.w / 2 + b.s - b.w / 2) / 2; });
-  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2), own = .965 + .035 * rnd2(+name.slice(-2), 5), front = +name.slice(-2) >= 4 && +name.slice(-2) <= 9, most = C.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[ca.constructor.name] || 1 : 1;
+if (!CAST) for (const up of STOOL ? [0, 1] : [0]) { const line = [], pre = up ? 'up_tooth' : 'tooth'; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS, up));
+  const row = up ? window.JAW_UP.teeth : JAW.teeth, slits = row.slice(1).map((t, i) => { const a = row[i], b = t; return (a.s + a.w / 2 + b.s - b.w / 2) / 2; });
+  for (const name in made) { if (!name.startsWith(pre)) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2), own = .965 + .035 * rnd2(+name.slice(-2), 5), front = +name.slice(-2) >= 4 && +name.slice(-2) <= 9, most = C.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[ca.constructor.name] || 1 : 1;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let best = 0, bd = 1e9; for (let k = 0; k < NS; k++) { const d = (line[k].x - x) ** 2 + (line[k].z - z) ** 2; if (d < bd) { bd = d; best = k; } }
-      const a = line[best], side = (x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0, sAt = S0 + best * DS, g0 = gumAt(side, sAt), h = clamp((y - g0) / Math.max(1, topAt(side, sAt) - g0), 0, 1.2), neck = 1 - sm(.02, .55, h), edge = sm(.7, 1, h), b = line[Math.min(NS - 1, best + 1)], c0 = line[Math.max(0, best - 1)], tl = Math.hypot(b.x - c0.x, b.z - c0.z) || 1;
+      const a = line[best], side = ((x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0) + 2 * up, sAt = S0 + best * DS, g0 = gumAt(side, sAt), h = clamp((y - g0) / Math.max(1, topAt(side, sAt) - g0), 0, 1.2), neck = 1 - sm(.02, .55, h), edge = sm(.7, 1, h), b = line[Math.min(NS - 1, best + 1)], c0 = line[Math.max(0, best - 1)], tl = Math.hypot(b.x - c0.x, b.z - c0.z) || 1;
       // where the relief lies on this tooth: along the arch, and up the wall and on across the biting edge
       uv[i * 2] = (sAt + ((x - a.x) * (b.x - c0.x) + (z - a.z) * (b.z - c0.z)) / tl) / 12; uv[i * 2 + 1] = (y - Math.abs((x - a.x) * a.nx + (z - a.z) * a.nz)) / 12;
       // the model paints a cold grey rim; here it becomes the thin, glassy, still warm edge of a real tooth. And no two teeth have quite the same white
@@ -229,19 +249,23 @@ if (!CAST) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k
 
 // ---- the fourteen teeth are drawn as three pieces: right back, front, left back. A phone is slow at starting a drawing and quick at going on with one, and each tooth is
 // drawn up to three times in every picture (for you, for the mirror and for the shadow). Each tooth still owns its points: it looks at its stretch of the long list.
-const ROWS = [[0, 3], [4, 9], [10, 13]].map(([a, b]) => { const own = []; for (let i = a; i <= b; i++) own.push(made['tooth_' + String(i).padStart(2, '0')]); const g = new T.BufferGeometry(), idx = []; let n = 0;
+const ROWS = [[0, 3, 0], [4, 9, 0], [10, 13, 0]].concat(STOOL ? [[0, 3, 1], [4, 9, 1], [10, 13, 1]] : []).map(([a, b, up]) => { const own = []; for (let i = a; i <= b; i++) own.push(made[(up ? 'up_tooth_' : 'tooth_') + String(i).padStart(2, '0')]); const g = new T.BufferGeometry(), idx = []; let n = 0;
   for (const o of own) { const I = o.geometry.index.array; for (let k = 0; k < I.length; k++) idx.push(I[k] + n); n += o.geometry.attributes.position.count; } g.setIndex(idx);
   for (const name of Object.keys(own[0].geometry.attributes)) { const f = own[0].geometry.attributes[name], all = new f.array.constructor(n * f.itemSize); let at = 0; for (const o of own) { const q = o.geometry.attributes[name]; all.set(q.array, at); o.geometry.setAttribute(name, new T.BufferAttribute(all.subarray(at, at + q.array.length), q.itemSize, q.normalized)); at += q.array.length; } g.setAttribute(name, new T.BufferAttribute(all, f.itemSize, f.normalized)); }
-  g.computeBoundingSphere(); const m = new T.Mesh(g, enamel); m.castShadow = m.receiveShadow = true; scene.add(m); for (const o of own) scene.remove(o); return m; });
+  g.computeBoundingSphere(); const m = new T.Mesh(g, enamel); m.castShadow = m.receiveShadow = true; jaws[up].add(m); for (const o of own) jaws[up].remove(o); return m; });
 
+// ---- the gum of the upper teeth keeps its own record; the lower one is below. paintGum() goes over both.
+const gums = [];
 // ---- sore gum is painted onto the gum itself: redder and a little swollen along the gum line, next to tartar that stayed on.
 // For every point of the gum: where along the arch it is, which side, and how far below the gum line.
 const gumGeo = made.gum.geometry, gPos = gumGeo.attributes.position, gCol = gumGeo.attributes.color, gNor = gumGeo.attributes.normal, gum0 = { pos: gPos.array.slice(), col: gCol.array.slice() }, gInfo = [];
-{ const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS));
+function readGum(gPos, gCol, gum0, gInfo, up) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS, up));
   for (let i = 0; i < gPos.count; i++) { const x = gPos.getX(i), z = gPos.getZ(i); let best = 0, bd = 1e9; for (let k = 0; k < NS; k++) { const d = (line[k].x - x) ** 2 + (line[k].z - z) ** 2; if (d < bd) { bd = d; best = k; } }
-    const a = line[best], side = (x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0, sAt = S0 + best * DS; gInfo.push({ s: sAt, side, d: gumAt(side, sAt) - gPos.getY(i) });
+    const a = line[best], side = ((x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0) + 2 * up, sAt = S0 + best * DS; gInfo.push({ s: sAt, side, d: gumAt(side, sAt) - gPos.getY(i) });
     // gum is not one pink: a little darker right where it meets the tooth, paler on the firm band, redder in soft clouds further down
-    if (!CAST) { const g = gInfo[i], o = i * gCol.itemSize, meets = 1 - sm(-.1, .8, g.d), cloud = noise2((g.s + 90) / 180, (g.d + 20 + side * 31) / 64, 23) * .6 + noise2((g.s + 90) / 180, (g.d + 20 + side * 31) / 64, 57) * .4 - .5, low = sm(3, 8, g.d); const full = gCol.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[gCol.array.constructor.name] || 1 : 1; gum0.col[o] *= 1 - .10 * meets; gum0.col[o + 1] = Math.min(full, gum0.col[o + 1] * (1 - .26 * meets - .16 * cloud - .07 * low)); gum0.col[o + 2] = Math.min(full, gum0.col[o + 2] * (1 - .22 * meets - .13 * cloud - .05 * low)); } } if (!CAST) { gCol.array.set(gum0.col); gCol.needsUpdate = true; } }
+    if (!CAST) { const g = gInfo[i], o = i * gCol.itemSize, meets = 1 - sm(-.1, .8, g.d), cloud = noise2((g.s + 90) / 180, (g.d + 20 + side * 31) / 64, 23) * .6 + noise2((g.s + 90) / 180, (g.d + 20 + side * 31) / 64, 57) * .4 - .5, low = sm(3, 8, g.d); const full = gCol.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[gCol.array.constructor.name] || 1 : 1; gum0.col[o] *= 1 - .10 * meets; gum0.col[o + 1] = Math.min(full, gum0.col[o + 1] * (1 - .26 * meets - .16 * cloud - .07 * low)); gum0.col[o + 2] = Math.min(full, gum0.col[o + 2] * (1 - .22 * meets - .13 * cloud - .05 * low)); } } if (!CAST) { gCol.array.set(gum0.col); gCol.needsUpdate = true; } gums.push({ gPos, gCol, gNor: null, gum0, gInfo, up }); }
+readGum(gPos, gCol, gum0, gInfo, 0); gums[0].gNor = gNor;
+if (STOOL) { const A = made.up_gum.geometry.attributes; readGum(A.position, A.color, { pos: A.position.array.slice(), col: A.color.array.slice() }, [], 1); gums[1].gNor = A.normal; }
 // One patient has crowded front teeth. They are the same teeth and the same gum, with their points moved by the numbers in model/crooked.js (see build.py), and with
 // a map of their own for the hand. So the phone has no second model to load.
 let crowded = false; const bent = window.JAW_CROOKED && !CAST ? (() => {
@@ -259,9 +283,10 @@ function setJaw(on) {
   gPos.array.set(gum0.pos); if (on) gumGeo.computeVertexNormals(); else gNor.array.set(bent.straight.nor); gNor.needsUpdate = gPos.needsUpdate = true;
   for (let i = 0; i < gInfo.length; i++) gInfo[i].d = gumAt(gInfo[i].side, gInfo[i].s) - gum0.pos[i * 3 + 1];
   GAPS.splice(0, GAPS.length, ...gapsOf(on ? window.JAW_CROOKED.teeth : teeth)); }
-function paintGum() {
+function paintGum() { for (const g of gums) paintOne(g.gPos, g.gCol, g.gNor, g.gum0, g.gInfo, g.up); }
+function paintOne(gPos, gCol, gNor, gum0, gInfo, up) {
   const pos = gPos.array, col = gCol.array, nor = gNor.array, cs = gCol.itemSize; pos.set(gum0.pos); col.set(gum0.col);
-  const zones = sore.concat(red, nicked).filter(z => z.k > 0);
+  const zones = sore.concat(red, nicked).filter(z => z.k > 0 && z.pl.side >> 1 === up);
   // sore gum is reddest right at the edge where the tartar sits, and fades downwards in an uneven arc, not in a stripe
   if (zones.length) for (let i = 0; i < gInfo.length; i++) { const g = gInfo[i], down = Math.max(0, g.d) / 4.1; if (down > 1.3) continue; const uneven = .09 * Math.sin(g.s * 1.9 + g.side * 2) + .06 * Math.sin(g.s * 4.3 + g.d * 1.7); let w = 0;
     for (const z of zones) if (z.pl.side === g.side) w = Math.max(w, z.k * (1 - sm(.1, 1.12, Math.hypot((g.s - (z.a + z.b) / 2) / ((z.b - z.a) / 2 + 3.4), down) + uneven)));
@@ -281,9 +306,21 @@ const PLACES = [
   { name: 'Back teeth on the patient\u2019s right, outside', short: 'Right, outside', side: 1, lo: -52.6, hi: -12.6, span: 38, mid: -32, count: 6 },
   { name: 'Back teeth on the patient\u2019s right, inside', short: 'Right, inside', side: 0, lo: -52.6, hi: -12.6, span: 36, mid: -32, count: 7, off: 20, my: 15.5, tilt: .2 },
 ];
+// From the stool. You are right-handed and sit between nine o'clock (beside the patient) and twelve o'clock (behind the head); the patient turns the head and lifts or drops
+// the chin for you. So for every group of teeth there is one direction you can really look from. eye: that direction in the room (x to your right, y to the ceiling, z towards
+// you at twelve). Where the teeth face away from it you need the mirror: behind the lower front teeth and on the whole inside of the upper row. The inside of the lower back
+// teeth you see directly, from across the mouth. Checked against published seating charts for right-handed clinicians; they differ a little from school to school.
+// part: 0 front, 1 the patient's left, 2 the patient's right. mir: seen in the mirror, off and my: how far from the teeth it is held, towards the throat and towards the biting edge.
+if (STOOL) { const part = ['front', 'left', 'right'], set = [
+    [[.10, .72, .69], 38], [[.06, .74, .67], 38, 17, 6], [[-.56, .70, .44], 44], [[.70, .62, .36], 44], [[.56, .70, .44], 44], [[-.70, .62, .36], 44],
+    [[.08, .80, .60], 42], [[.05, .93, .36], 42, 17, 9], [[-.62, .66, .42], 46], [[.16, .93, .33], 44, 17, 11], [[.62, .66, .42], 46], [[-.10, .94, .33], 44, 17, 11]];
+  const UPPER = [3, 2, 4, 2, 4, 2], f = 15.2;   // tartar gathers most on the cheek side of the upper back teeth and behind the lower front teeth, next to where the saliva comes in
+  for (let i = 0; i < 6; i++) { const q = PLACES[i], k = i >> 1, lo = k === 0 ? -f : k === 1 ? f + 1 : -53, hi = k === 0 ? f : k === 1 ? 53 : -f - 1; PLACES.push({ name: 'Upper ' + q.name[0].toLowerCase() + q.name.slice(1), side: q.side + 2, lo, hi, mid: k ? Math.sign(lo) * 33 : 0, count: UPPER[i] }); q.name = 'Lower ' + q.name[0].toLowerCase() + q.name.slice(1); }
+  PLACES.forEach((pl, i) => { const [eye, span, off, my] = set[i]; Object.assign(pl, { eye: V(...eye).normalize(), span, mir: !!off, off, my, short: (i > 5 ? 'Upper ' : 'Lower ') + part[(i % 6) >> 1] }); }); }
+PLACES.forEach((pl, i) => { pl.up = pl.side >> 1; pl.part = (i % 6) >> 1; pl.size = pl.part ? 1.3 : 1; if (!STOOL) { pl.mir = pl.side === 0; pl.size = pl.span / 28.6; } pl.hook = pl.mir && i !== 11; pl.grip = i === 11 ? [-1, .15] : [-.8, pl.up ? .45 : -.5]; });   // hook: the tool that reaches over the teeth. At the upper right a right hand comes straight out of the mouth
 
 // ---- the mouth mirror. It sits behind the teeth you are working on and turns with you.
-const R = 12, rig = new T.Group(), disc = new T.Group(); rig.add(disc); rig.visible = false; scene.add(rig);
+const MX = new T.Matrix4(), R = 12, rig = new T.Group(), disc = new T.Group(); rig.add(disc); rig.visible = false; scene.add(rig);
 const rt = new T.WebGLRenderTarget(768, 768, { samples: 4 }); rt.texture.encoding = T.sRGBEncoding;
 const glassMat = new T.ShaderMaterial({ uniforms: { map: { value: rt.texture }, vp: { value: new T.Matrix4() }, fog: { value: 0 } },  // each point of the glass shows what the camera behind the mirror sees through that point
   vertexShader: 'uniform mat4 vp; varying vec4 vq; varying vec2 vl;\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.0); vq = vp * w; vl = position.xy; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -323,7 +360,8 @@ for (const k in rest) rest[k].traverse(o => { if (o.isMesh && o.geometry !== mad
 { // the soft shadow where the base stands on the tray
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), k = 256 / 120, P = (px, pz) => [128 + px * k, 128 + pz * k + 4000];
   x.shadowColor = 'rgba(0,0,0,.62)'; x.shadowBlur = 16; x.shadowOffsetY = -4000; x.beginPath(); x.moveTo(...P(-24, -17)); x.lineTo(...P(24, -17)); x.lineTo(...P(35, -6)); x.lineTo(...P(35, 14)); x.bezierCurveTo(...P(35, 40), ...P(17, 47), ...P(0, 47)); x.bezierCurveTo(...P(-17, 47), ...P(-35, 40), ...P(-35, 14)); x.lineTo(...P(-35, -6)); x.closePath(); x.fill();
-  const m = new T.Mesh(new T.PlaneGeometry(120, 120), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, TRAY + .04, 0); scene.add(m); }
+  const m = new T.Mesh(new T.PlaneGeometry(120, 120), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, TRAY + .04, 0); m.name = 'contact'; scene.add(m); }
+const TABLE = scene.children.filter(o => o.name === 'contact');
 // ---- a glint of light where a stain has just been polished away
 const glintTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.16, 'rgba(255,255,255,.75)'); g.addColorStop(.5, 'rgba(226,216,255,.16)'); g.addColorStop(1, 'rgba(226,216,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
   x.strokeStyle = 'rgba(255,255,255,.95)'; x.lineCap = 'round'; for (const [a, len, w] of [[0, 30, 2.2], [Math.PI / 2, 30, 2.2], [Math.PI / 4, 15, 1.2], [-Math.PI / 4, 15, 1.2]]) { x.lineWidth = w; x.beginPath(); x.moveTo(32 - Math.cos(a) * len, 32 - Math.sin(a) * len); x.lineTo(32 + Math.cos(a) * len, 32 + Math.sin(a) * len); x.stroke(); } return new T.CanvasTexture(c); })();
@@ -351,7 +389,7 @@ const lumpGeo = (() => { const g = new T.IcosahedronGeometry(1, 3), p = g.attrib
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .15 * Math.sin(x * 4.1 + y * 2.3) * Math.cos(z * 3.7 + x * 1.9) + .09 * Math.sin(x * 9.3 - y * 7.1 + z * 5.2) + .05 * Math.cos(y * 13.7 + x * 11.9); p.setXYZ(i, x * k, y * k, (z < 0 ? z * .35 : z) * k); } g.computeVertexNormals(); return g; })();
 // which way the surface faces at a spot, so a piece of tartar can lie flat on it
 const facing = (() => { const a = V(), b = V(), m = new T.Matrix4(), x = V(), y = V();
-  return (side, s, yy, out) => { const p = onSurface(side, s, yy, 0), n = a.copy(onSurface(side, s + .5, yy, 0)).sub(p).cross(b.copy(onSurface(side, s, yy + .4, 0)).sub(p)).normalize(), ar = arch(s), o = side ? 1 : -1;
+  return (side, s, yy, out) => { const p = onSurface(side, s, yy, 0), n = a.copy(onSurface(side, s + .5, yy, 0)).sub(p).cross(b.copy(onSurface(side, s, yy + .4, 0)).sub(p)).normalize(), ar = arch(s, side >> 1), o = side & 1 ? 1 : -1;
     if (n.x * ar.nx * o + n.z * ar.nz * o < 0) n.negate(); if (n.x * ar.nx * o + n.z * ar.nz * o < .35) n.set(ar.nx * o, .2, ar.nz * o).normalize();
     x.crossVectors(UP, n).normalize(); y.crossVectors(n, x); return out.setFromRotationMatrix(m.makeBasis(x, y, n)); }; })();
 function dice(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -359,9 +397,9 @@ function dice(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 
 // After a visit you send the patient home with one piece of advice. It works in the spot it points at, so it only helps much if it fits this mouth.
 // Every patient also listens in their own way: one does what you say, one does half, one forgets. Told the same thing a second time, each does one step better.
 // The patient comes three times. That is the whole patient file: weak spot, how they listen, and how well they now clean each of the three spots.
-const LEANS = ['front', 'gaps', 'back'], MIX = { front: [.8, 1.4, .75, .75, .75, .75], gaps: [1.2, .7, 1, 1, 1, 1], back: [.7, .5, 1.3, 1.3, 1.3, 1.3] };
-const gapsOf = row => row.map((t, i, all) => i ? (all[i - 1].s + all[i - 1].w / 2 + t.s - t.w / 2) / 2 : null).filter(g => g !== null), GAPS = gapsOf(teeth);
-const nearGap = s => GAPS.some(g => Math.abs(g - s) < 1.6);
+const LEANS = ['front', 'gaps', 'back'], MIX = { front: [.8, 1.4, .75, .75, .75, .75, .7, .6, .7, .6, .7, .6], gaps: [1.2, .7, 1, 1, 1, 1, 1.1, .8, 1, .9, 1, .9], back: [.7, .5, 1.3, 1.3, 1.3, 1.3, .6, .5, 1.3, 1.2, 1.3, 1.2] };
+const gapsOf = row => row.map((t, i, all) => i ? (all[i - 1].s + all[i - 1].w / 2 + t.s - t.w / 2) / 2 : null).filter(g => g !== null), GAPS = gapsOf(teeth), GAPS2 = STOOL ? gapsOf(window.JAW_UP.teeth) : [];
+const nearGap = (s, up) => (up ? GAPS2 : GAPS).some(g => Math.abs(g - s) < 1.6);
 // The waiting room: eight patients, each written to teach one thing. What the patient says is all the player is told; the mouth shows the rest.
 // weak: where this mouth collects tartar. listens: 2 does what you say, 1 does half, 0 forgets. load: how much tartar, against the first patient.
 // trait: the one rule this patient changes. tender: a touch of the gum costs double. stain: tea, so more to polish. hidden: half of it sits under the gum.
@@ -382,15 +420,23 @@ const CASES = [
 // A round puts a few pieces where one skill is needed, and only the tool for it. It is over when they are all found, or all off. With at most one touch
 // of the gum the next round asks for more: more teeth, and then the thing that makes this skill hard on a real patient. A level is never lost again.
 const DRILLS = {
-  101: { name: 'Sore gum', about: 'What hides under the red?', tool: 'probe', deep: true, steps: [{ at: [0], n: 4, ask: 'What hides under the red?' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 3, trait: 'mask', ask: 'Nothing is red here. Where is it?' }],
+  101: { name: 'Find', about: 'What hides under the gum?', tool: 'probe', deep: true, steps: [{ at: [0], n: 4, ask: 'What hides under the red?' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 3, trait: 'mask', ask: 'Nothing is red here. Where is it?' }],
     grow: ['', 'The next round has two groups of teeth.', 'In the next round the gum shows no red at all, as with some people who smoke.', 'That was the hardest kind: you found it without any red to lead you.'],
-    tip: 'Let the probe rest on the edge of the gum and run along it. Pressing is what hurts.' },
-  102: { name: 'In the mirror', about: 'Up is down in there. Can your hand follow?', tool: 'scaler', steps: [{ at: [1], n: 4, ask: 'You only see them in the mirror.' }, { at: [1, 3], n: 4, ask: 'Two groups of teeth this time.' }, { at: [1, 3, 5], n: 4, ask: 'All the way round this time.' }],
-    grow: ['', 'The next round goes on behind the back teeth.', 'The next round goes all the way round.', 'All the way round in the mirror. This is the skill the game is named after.'],
-    tip: 'In the mirror up and down trade places. One small move first shows you which way the tool goes.' },
-  103: { name: 'Between the teeth', about: 'The place a brush never gets to.', tool: 'scaler', wish: 'gap', steps: [{ at: [0], n: 4, ask: 'They sit in the gaps.' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 4, trait: 'crowd', ask: 'These front teeth overlap.' }],
+    tip: 'Rest the probe on the gum edge and walk it along. Do not press.' },
+  102: { name: 'Mirror', about: 'You only see it in the mirror.', tool: 'scaler', steps: STOOL ? [{ at: [1], n: 4, ask: 'You only see them in the mirror.' }, { at: [1, 7], n: 4, ask: 'Now the upper teeth as well.' }, { at: [7, 9, 11], n: 4, ask: 'The whole upper row.' }] : [{ at: [1], n: 4, ask: 'You only see them in the mirror.' }, { at: [1, 3], n: 4, ask: 'Two groups of teeth this time.' }, { at: [1, 3, 5], n: 4, ask: 'All the way round this time.' }],
+    grow: ['', 'The next round adds the upper teeth.', 'The next round is the whole upper row.', 'The whole upper row, in the mirror.'],
+    tip: 'Keep your eyes on the mirror, not on the tool.' },
+  103: { name: 'Remove', about: 'Between the teeth, where no brush gets.', tool: 'scaler', wish: 'gap', steps: [{ at: [0], n: 4, ask: 'They sit in the gaps.' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 4, trait: 'crowd', ask: 'These front teeth overlap.' }],
     grow: ['', 'The next round has two groups of teeth.', 'In the next round the front teeth overlap.', 'Even between crooked teeth you got every piece.'],
-    tip: 'Set the scaler just under the piece and pull up, away from the gum. Pushing down is what hurts.' } };
+    tip: 'Get under the piece, then pull away from the gum.' },
+  104: { name: 'Gentle', about: 'The gum is sore. Can you work without a touch?', tool: 'scaler', strict: true, steps: [{ at: [0], n: 4, trait: 'tender', ask: 'This gum is sore.' }, { at: STOOL ? [6, 2] : [0, 2], n: 4, trait: 'tender', ask: 'Two groups of teeth this time.' }, { at: STOOL ? [8, 10, 4] : [0, 2, 4], n: 4, trait: 'tender', ask: 'The back teeth. Take your time.' }],
+    grow: ['', 'The next round has two groups of teeth.', 'The next round is at the back.', 'Not one touch, all the way to the back.'],
+    tip: 'Start under the piece and pull away from the gum, never towards it.' },
+  105: { name: 'Polish', about: 'Scaled teeth are rough. Smooth them.', tool: 'polisher', start: 2, steps: [{ at: [0], n: 4, ask: 'Rub the stains away.' }, { at: STOOL ? [0, 7] : [0, 2], n: 4, ask: 'One of them in the mirror.' }, { at: STOOL ? [8, 9, 1] : [0, 2, 4], n: 4, trait: 'stain', ask: 'These stains sit deep.' }],
+    grow: ['', 'The next round has a mirror in it.', 'The next round has old stains.', 'Smooth all the way.'],
+    tip: 'Small circles on the stain, off the gum.' } };
+// The report card: five things a cleaning is made of, each counted from what happened in the mouth. The same five can be practised one by one.
+const SKILLS = [['find', 'Find', 101], ['take', 'Remove', 103], ['mirror', 'Mirror', 102], ['soft', 'Gentle', 104], ['shine', 'Polish', 105]], ROUGH = 4;
 const LEVELS = ['Started', 'Getting the feel', 'Steady', 'Sure hand'];
 let skills = {}, days = {}, drill = null, task = null, roundDone = false;
 try { const q = JSON.parse(localStorage.getItem('mirrorhand.skills')); if (q && typeof q === 'object') skills = q; } catch (e) {}
@@ -406,7 +452,7 @@ const caseOf = p => CASES[p - 1] || (p === DAY ? today : DRILLS[p] ? drillCase(p
 const nameOf = p => caseOf(p) ? caseOf(p).who : 'Patient ' + p, firstOf = p => caseOf(p) && caseOf(p).first || nameOf(p).split(' ')[0];
 const leanOf = p => caseOf(p) ? caseOf(p).weak : LEANS[Math.floor(dice(p * 104729)() * 3)];
 // brushing advice does nothing for the gaps between teeth, and cleaning between the teeth does nothing for the faces
-const zoneOf = (pl, s) => nearGap(s) ? 'gaps' : pl === PLACES[1] ? 'front' : PLACES.indexOf(pl) >= 2 ? 'back' : null;
+const zoneOf = (pl, s) => nearGap(s, pl.up) ? 'gaps' : pl === PLACES[1] ? 'front' : pl.part ? 'back' : null;
 const listenOf = p => caseOf(p) ? caseOf(p).listens : Math.floor(dice(p * 15485863)() * 3);  // 2 does what you say, 1 does half, 0 forgets; the first three patients come in that order
 const VISITS = 3, care = { gaps: 0, front: 0, back: 0 }, told = { gaps: 0, front: 0, back: 0 };
 let weak = 'front', listens = 2, asking = false, lastTold = null, hist = [];
@@ -420,12 +466,12 @@ const plaque = makePlaque(T, { onSurface, depthAt, gumAt, topAt }); [dye, dyeDee
 const size = (c, k) => c.mesh.scale.setScalar(k), grownAs = (c, f) => ({ side: c.pl.side, s: c.s, y: c.y, r: c.r * f, form: c.form, layers: c.layers, home: c.home, quat: c.quat });
 function grow(c, f) { if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.mesh.geometry = plaque.shape(grownAs(c, f || 1)); }
 function film(c, f) { if (c.stain.geometry !== lumpGeo) c.stain.geometry.dispose(); c.stain.geometry = plaque.film(grownAs(c, f)); c.filmAt = f; }   // made only once a piece has come off
-function unlay() { for (const c of chips) for (const m of [c.mesh, c.stain]) { scene.remove(m); if (m.geometry !== lumpGeo) m.geometry.dispose(); } }
+function unlay() { for (const c of chips) for (const m of [c.mesh, c.stain]) { m.removeFromParent(); if (m.geometry !== lumpGeo) m.geometry.dispose(); } }
 const wide = c => Math.max(1, FORMS[c.form === 'ledge' && c.layers < 2 ? 'thin' : c.form || ''][0] / 1.22), matOf = c => c.layers > 1 ? dyeDeep : dye;
 function putChip(pl, s, y, rr, deep, form) {
-  const m = add(lumpGeo, form === 'ledge' ? dyeDeep : dye), quat = facing(pl.side, s, y, new T.Quaternion()), turn = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (s * 7.3 + y * 3.1) % 6.28); quat.multiply(turn);  // every piece lies flat on its tooth, turned its own way
+  const m = add(lumpGeo, form === 'ledge' ? dyeDeep : dye, jaws[pl.up]), quat = facing(pl.side, s, y, new T.Quaternion()), turn = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (s * 7.3 + y * 3.1) % 6.28); quat.multiply(turn);  // every piece lies flat on its tooth, turned its own way
   m.castShadow = false; m.quaternion.copy(quat); m.visible = !deep; const home = onSurface(pl.side, s, y, .05); m.position.copy(home);
-  const st = add(lumpGeo, stainMat); st.castShadow = false; st.quaternion.copy(quat); st.visible = false; st.position.copy(home);
+  const st = add(lumpGeo, stainMat, jaws[pl.up]); st.castShadow = false; st.quaternion.copy(quat); st.visible = false; st.position.copy(home);
   const c = { pl, s, y, r: rr, mesh: m, stain: st, home, quat, state: deep ? 0 : 1, deep: !!deep, hooked: false, low: 0, pop: 1, rub: 0, form: form || '', layers: form === 'ledge' ? 2 : 1 }; grow(c); size(c, 1); chips.push(c);
 }
 // Chance. What a patient is like never changes: their weak spot, how they listen, the rule they bring. Where the tartar sits and where the gum is sore is
@@ -440,7 +486,7 @@ const luckOf = p => Math.abs(lucks[p] || 0);
 const spread = () => { const z = { gaps: 0, front: 0, back: 0, face: 0 }; for (const c of chips) z[zoneOf(c.pl, c.s) || 'face']++; return z; };
 const USUAL = {};
 function fairMouth(p) { const u = USUAL[p], z = spread(), n = chips.length, hid = chips.filter(c => c.state === 0).length, by = PLACES.map(pl => chips.filter(c => c.pl === pl).length);
-  return n >= u.n * .88 && n <= u.n * 1.12 && Math.min(...by) >= 1 && hid >= Math.max(1, u.hid * .6) && hid <= u.hid * 1.5 + 1 && z[weak] >= u.z * .85; }
+  return n >= u.n * .88 && n <= u.n * 1.12 && Math.min(...by.slice(0, 6)) >= 1 && hid >= Math.max(1, u.hid * .6) && hid <= u.hid * 1.5 + 1 && z[weak] >= u.z * .85; }
 function layChips(patient, visit) {
   const l = luckOf(patient); drill = DRILLS[patient] || null; task = drill ? drill.steps[Math.min(2, skillOf(patient).lv)] : null;
   if (drill || visit > 1 || !(lucks[patient] < 0)) return layMouth(patient, visit, l);
@@ -449,14 +495,14 @@ function layChips(patient, visit) {
   lucks[patient] = 0; keepLuck(); layMouth(patient, 1, 0);
 }
 function layMouth(patient, visit, luck) {
-  unlay(); crumbs.concat(washed).forEach(k => scene.remove(k.mesh)); setJaw(has('crowd'));
-  flying = []; chips = []; crumbs = []; washed = []; sore = []; for (const z of nicked) if (z.bead) scene.remove(z.bead); nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31 + luck * 6007), back = visit > 1 && last;
+  unlay(); crumbs.concat(washed).forEach(k => k.mesh.removeFromParent()); setJaw(has('crowd'));
+  flying = []; chips = []; crumbs = []; washed = []; sore = []; for (const z of nicked) if (z.bead) z.bead.removeFromParent(); nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31 + luck * 6007), back = visit > 1 && last;
   const load = caseOf(patient) ? caseOf(patient).load : 1 + TUNE.worse * 3;  // each new patient has a worse mouth, up to the fourth
-  weak = leanOf(patient); listens = listenOf(patient); const extra = Math.round(TUNE.weak * load * TUNE.less), heard = { gaps: 0, front: 0, back: 0 };
+  weak = leanOf(patient); listens = listenOf(patient); const less = STOOL ? TUNE.less * .74 : TUNE.less, backs = PLACES.map((pl, i) => i).filter(i => PLACES[i].part), extra = Math.round(TUNE.weak * load * TUNE.less), heard = { gaps: 0, front: 0, back: 0 };
   const lessonMouth = patient === 1 && visit === 1 && !luck;
   const grown = PLACES.map(() => 0);   // what grows back anywhere, however well they clean: a few pieces, shared out over the places. So some places can still be clean when they come back
-  if (back && !task) { const order = PLACES.map((pl, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]); for (let i = Math.round(PLACES.reduce((n, pl) => n + pl.count, 0) * load * TUNE.less * TUNE.back) - 1; i >= 0; i--) grown[order[i % 6][1]]++; }
-  for (const pl of PLACES) { const big = pl.span / 28.6, taken = [], at = PLACES.indexOf(pl); if (task && !task.at.includes(at)) continue; const gapsHere = GAPS.filter(g => g > pl.lo + 2 && g < pl.hi - 2), wishes = [];
+  if (back && !task) { const order = PLACES.map((pl, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]); for (let i = Math.round(40 * load * TUNE.less * TUNE.back) - 1; i >= 0; i--) grown[order[i % order.length][1]]++; }
+  for (const pl of PLACES) { const big = pl.size, taken = [], at = PLACES.indexOf(pl); if (task && !task.at.includes(at)) continue; const gapsHere = (pl.up ? GAPS2 : GAPS).filter(g => g > pl.lo + 2 && g < pl.hi - 2), wishes = [];
     if (back) {  // six months later: what you left on has grown, and the gum next to it is swollen. Where you scraped but did not polish, some has come back.
       // a piece is never so big or so low that you cannot get under it without touching the gum
       for (const o of last.left) if (o.p === at) { const g = gumAt(pl.side, o.s), room = topAt(pl.side, o.s) - g, rr = Math.min(o.r * 1.25, 1.7 * big, room / 2.4), y = Math.max(g + rr * .8, Math.min(g + room - 1.6 * rr, o.y)); putChip(pl, o.s, y, rr, false); taken.push([o.s, y]);
@@ -467,25 +513,25 @@ function layMouth(patient, visit, luck) {
     if (task) for (let i = task.n; i > 0; i--) wishes.push(drill.wish || 'any');
     else if (back) {  // a little grows back everywhere, and a lot at the weak spot
       for (let i = grown[at]; i > 0; i--) wishes.push(rnd() < .12 ? 'gap' : 'any');
-      const share = weak === 'front' ? (at === 1 ? extra : 0) : weak === 'back' ? (at >= 2 ? Math.floor(extra / 4) + (at - 2 < extra % 4 ? 1 : 0) : 0) : Math.floor(extra / 6) + (at < extra % 6 ? 1 : 0);
+      const share = weak === 'front' ? (at === 1 ? extra : 0) : weak === 'back' ? (pl.part ? Math.floor(extra / backs.length) + (backs.indexOf(at) < extra % backs.length ? 1 : 0) : 0) : Math.floor(extra / PLACES.length) + (at < extra % PLACES.length ? 1 : 0);
       for (let i = share; i > 0; i--) wishes.push(weak === 'gaps' ? 'gap' : 'mid');
-    } else for (let i = Math.max(1, Math.round(pl.count * load * TUNE.less * MIX[weak][at]) + (rnd() < .35 ? 1 : 0) - (rnd() < .25 ? 1 : 0)); i > 0; i--) wishes.push(rnd() < (weak === 'gaps' ? .85 : .1) ? 'gap' : weak === 'front' && at === 1 ? 'mid' : 'any');
+    } else for (let i = Math.max(pl.up ? 0 : 1, Math.round(pl.count * load * less * MIX[weak][at]) + (rnd() < .35 ? 1 : 0) - (rnd() < .25 ? 1 : 0)); i > 0; i--) wishes.push(rnd() < (weak === 'gaps' ? .85 : .1) ? 'gap' : weak === 'front' && at === 1 ? 'mid' : 'any');
     if (lessonMouth && at === 0) wishes.splice(0, 9, 'mid', 'any', 'any');   // the lesson needs three here: one to learn on, one to do alone, and one that hides
     if (has('crowd') && at < 2 && !task) wishes.unshift(...(!back ? ['gap', 'gap'] : care.gaps ? [] : ['gap']));   // where teeth overlap the brush does not get in, until they clean between them
     let tries = 0; const plan = [];
     for (const wish of wishes) for (let ok = false; !ok && tries < 900; tries++) {
       const atGap = wish === 'gap' && gapsHere.length > 0, s = atGap ? gapsHere[Math.floor(rnd() * gapsHere.length)] + (rnd() < .5 ? -1 : 1) * (.7 + rnd() * .8) : pl.lo + 1 + rnd() * (pl.hi - pl.lo - 2);
-      if (!atGap && nearGap(s) && (wish === 'mid' || rnd() < .7)) continue;
+      if (!atGap && nearGap(s, pl.up) && (wish === 'mid' || rnd() < .7)) continue;
       const g = gumAt(pl.side, s), room = topAt(pl.side, s) - g, rr = Math.min((.95 + rnd() * .3) * big, room / 2.4), deep = task ? !!drill.deep : lessonMouth && at === 0 ? plan.length === 2 : rnd() < (!back && (has('hidden') || has('mask')) ? .5 : back && has('mask') ? .4 : TUNE.deep), up = deep ? 0 : rnd() < .35 ? 1.5 + rnd() * 2.5 : 0;
       const low = g + rr * (deep ? .6 : .8), y = Math.max(low, Math.min(g + room - 1.6 * rr, low + up)); if (rr < .55 * big) continue; if (taken.some(t => Math.abs(t[0] - s) < (atGap ? 1.7 : 2.1) * big && Math.abs(t[1] - y) < 2 * big)) continue;
       ok = true;
       // where they now clean well only every sixth new piece grows, where they clean on some days every second one. Counted, not rolled.
       const zone = zoneOf(pl, s); if (back && zone && care[zone]) { heard[zone]++; if (heard[zone] % (care[zone] === 2 ? TUNE.keep : 2)) continue; }
-      const heavy = at >= 1, form = deep ? '' : atGap ? 'wedge' : heavy && up === 0 && rnd() < (has('late') ? .55 : load > 1.1 ? .36 : .18) ? 'ledge' : '';
+      const heavy = at >= 1 && at !== 6 && at !== 7, form = deep ? '' : atGap ? 'wedge' : heavy && up === 0 && rnd() < (has('late') ? .55 : load > 1.1 ? .36 : .18) ? 'ledge' : '';
       taken.push([s, y]); plan.push({ s, y, rr, deep, form, low, high: y > low + .01 }); }
     // plaque grows along the gum, so what sits high on a tooth slides down to it, to the nearest free spot on the same kind of tooth. It never lands on another piece: then you would scrape and see nothing come off.
     const there = back ? chips.filter(c => c.pl === pl).map(c => [c.s, c.y]) : [], free = (me, s, y) => !plan.some(o => o !== me && Math.abs(o.s - s) < 1.9 * big && Math.abs(o.y - y) < 2 * big) && !there.some(t => Math.abs(t[0] - s) < 1.9 * big && Math.abs(t[1] - y) < 2 * big);
-    for (const c of plan) if (c.high) for (let k = 0; k < 29; k++) { const s = c.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .35; if (s < pl.lo + 1 || s > pl.hi - 1 || (k && !c.form && nearGap(s)) || (k && c.form) || zoneOf(pl, s) !== zoneOf(pl, c.s)) continue;
+    for (const c of plan) if (c.high) for (let k = 0; k < 29; k++) { const s = c.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .35; if (s < pl.lo + 1 || s > pl.hi - 1 || (k && !c.form && nearGap(s, pl.up)) || (k && c.form) || zoneOf(pl, s) !== zoneOf(pl, c.s)) continue;
       const g = gumAt(pl.side, s), y = g + c.rr * .8 + (c.y - c.low) * .2; if (c.rr > (topAt(pl.side, s) - g) / 2.4 || !free(c, s, y)) continue; c.s = s; c.y = y; break; }
     for (const c of plan) putChip(pl, c.s, c.y, c.rr, c.deep, c.form); }
   // ten years without a cleaning: the gum is already sore next to the two biggest lumps of every place
@@ -498,17 +544,17 @@ function layMouth(patient, visit, luck) {
   // their form points there: you probe there because of what you read. Its own dice, so the tartar itself lies where it always lay.
   quiet = new Set(); if (has('mask')) { for (const pl of PLACES) if (chips.some(c => c.pl === pl && c.state === 0)) quiet.add(pl); }   // a smoker's gum does not bleed or redden: nothing shows
   else if (patient > 1 && !task) { const fr = dice(patient * 104729 + visit * 17 + luck * 3571); for (const pl of PLACES) if (quiet.size < 2 && chips.some(c => c.pl === pl && c.state === 0) && fr() < .55) quiet.add(pl);
-    if (patient === 2 && visit === 1 && !quiet.size) { const pl = PLACES.slice(2).concat(PLACES.slice(0, 2)).find(pl => chips.some(c => c.pl === pl && c.state === 0)); if (pl) quiet.add(pl); } }   // the first form a player ever reads always points somewhere
+    if (patient === 2 && visit === 1 && !quiet.size) { const pl = PLACES.slice(2, 6).concat(PLACES.slice(0, 2), PLACES.slice(6)).find(pl => chips.some(c => c.pl === pl && c.state === 0)); if (pl) quiet.add(pl); } }   // the first form a player ever reads always points somewhere
   red = chips.filter(c => c.state === 0 && !quiet.has(c.pl)).map(c => ({ pl: c.pl, a: c.s - c.r - .5, b: c.s + c.r + .5, k: 1, c })); paintGum();
 }
-const WHERE = ['at the front, on the lip side', 'behind my lower front teeth', 'at the back left, on the cheek side', 'at the back left, on the tongue side', 'at the back right, on the cheek side', 'at the back right, on the tongue side'];
+const WHERE = ['at the front, on the lip side', 'behind my lower front teeth', 'at the back left, on the cheek side', 'at the back left, on the tongue side', 'at the back right, on the cheek side', 'at the back right, on the tongue side', 'at the top in front, on the lip side', 'behind my upper front teeth', 'at the top left, on the cheek side', 'at the top left, on the inside', 'at the top right, on the cheek side', 'at the top right, on the inside'];
 const FEEL = ['My gum bleeds when I brush', 'My gum feels tender'];
 const formLines = () => has('mask') ? [] : [...quiet].map((pl, i) => FEEL[(patient + i) % FEEL.length] + ' ' + WHERE[PLACES.indexOf(pl)] + '.');
 const redHere = pl => red.some(z => z.pl === pl && z.c.state === 0);   // is there red gum in this place with something still hiding under it?
 
 // ---- cameras: yours, and the one that draws what the mirror shows
 const cam = new T.PerspectiveCamera(20, 1, 5, 4000), vcam = new T.PerspectiveCamera(10, 1, 5, 2000);
-const cur = { pos: V(), tgt: V() }, from = { pos: V(), tgt: V() }, goal = { pos: V(), tgt: V(), M: V(), yaw: 0, upp: .05 };
+const cur = { pos: V(), tgt: V() }, from = { pos: V(), tgt: V() }, goal = { pos: V(), tgt: V(), M: V(), N: V(0, 0, 1), yaw: 0, upp: .05 }, tmp3 = V();
 let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = LEAN0, introFar = 1, introUp = -.1;  // spin and lean: how you have turned the whole-mouth view
 // ---- how things move. Nothing starts or stops with a jolt, and nothing blinks on or off: the camera swings in a low arc, a tool comes into the hand from where
 // the hand is, the model turns once like a turntable when you go to the next patient. Somebody who asked their phone for less motion gets none of the turning.
@@ -517,17 +563,33 @@ let glassIn = 0, rigYaw = 0, toolT = 1, toolWas = '', depthNow = null; const rig
 // The hand. A tool is picked up from the place on the tray where it lies and put back there: inHand is 0 on the tray and 1 at the tooth, held says which tool the hand carries.
 // The handle hangs on springs, so it lags a little and settles; it dips while you press, and it gives when a piece of tartar breaks off under your pull.
 let held = 'scaler', swayVS = 0, swayVY = 0, bear = 0, strain = 0, strainV = 0; const HALF = TUNE.swap / 2, handTo = new T.Quaternion();
-function carry(inner) { const k = smooth5(inHand), lie = rest[held]; if (k >= 1 || !lie) return; const arc = Math.sin(Math.PI * Math.pow(k, inner ? 1.7 : 1.2)), bow = Math.sin(Math.PI * k);
+// From the stool the tool is held by a right hand: the working end lies against the tooth, and the handle leaves to the lower right and towards you, out of the open mouth.
+// The outside shape is used wherever you look straight at the tooth; the one that reaches over the teeth is for work in the mirror.
+const graspQ = new T.Quaternion(), graspTo = new T.Quaternion(), swayQ = new T.Quaternion(), swayE = new T.Euler(), away = new T.Vector3(); let graspPl = null;
+function grasp(pl, right, sS, sY, dt) { const e = pl.eye; readAxes(pl); frameAt(pl, clamp(tip.s, pl.lo + 2, pl.hi - 2)); const zf = V().copy(bOut).multiplyScalar(pl.hook || pl.side & 1 ? 1 : -1), behind = pl.mir && !pl.hook, want = V().copy(camR).multiplyScalar(behind ? .5 : .82).addScaledVector(camU, behind ? .34 : -.42).addScaledVector(e, behind ? .8 : .5).normalize(), h0 = pl.hook ? V(65, 2, 25).normalize() : V(56, -3, 44).normalize();
+  const xf = V().crossVectors(bUp, zf), flip = xf.dot(want) < 0 ? -1 : 1; graspTo.setFromRotationMatrix(MX.makeBasis(xf, bUp, zf)); const now = V(h0.x * flip, h0.y, h0.z).applyQuaternion(graspTo); graspTo.premultiply(swayQ.setFromUnitVectors(now, want));
+  if (graspPl !== pl || CALMER.matches) { graspPl = pl; graspQ.copy(graspTo); } else graspQ.slerp(graspTo, 1 - Math.exp(-dt * 14));
+  tool.scale.x = flip; swayE.set(sY * .0026 + bear * .035 - strain * .1, sS * .0038 * flip, sS * .0014 - bear * .012); tool.quaternion.copy(graspQ).multiply(swayQ.setFromEuler(swayE)); handDir.copy(want); }
+// A tool comes from the tray beside you on the right, outside the picture, and goes back there.
+function carry(inner) { if (inChair) { const k = smooth5(inHand); if (k < 1) tool.position.addScaledVector(away.copy(camR).multiplyScalar(74).addScaledVector(camU, -34).addScaledVector(UP, 22), 1 - k); return; } tool.scale.x = 1;
+  const k = smooth5(inHand), lie = rest[held]; if (k >= 1 || !lie) return; const arc = Math.sin(Math.PI * Math.pow(k, inner ? 1.7 : 1.2)), bow = Math.sin(Math.PI * k);
   handTo.copy(tool.quaternion); tool.quaternion.copy(lie.quaternion).slerp(handTo, k); tool.position.lerpVectors(lie.position, tool.position, k); tool.position.y += arc * (inner ? 32 : 12); tool.position.addScaledVector(handDir, bow * (inner ? 8 : 26)); }
 function showHeld(inner) { for (const n in shapes) shapes[n].visible = n === held + (inner ? 1 : 0); }
 let tkFor = .85, inHand = 0, handYaw = 0, handIn = false, trayT = 9, spinAt = 0, scV = 0, swayS = 0, swayY = 0, lastS = 0, lastY = 0;
 const ease = t => t * t * (3 - 2 * t), TAN = Math.tan(cam.fov * Math.PI / 360);
 function overPose(out) {  // the whole mouth; drag to turn it
+  if (inChair) { const turn = Math.sin(spin) * .55, c = Math.cos(lean), e = V(Math.sin(turn) * c, Math.sin(lean), Math.cos(turn) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(76 / (2 * TAN * cam.aspect), 64 / TAN) * (ended ? introFar : 1);   // you can lean to both sides, but you cannot walk round the patient
+    out.tgt.set(0, 32, 39).addScaledVector(upD, (ended ? introUp : -.02) * 2 * d * TAN); out.pos.copy(out.tgt).addScaledVector(e, d); return; }
   const c = Math.cos(lean), e = V(Math.sin(spin) * c, Math.sin(lean), Math.cos(spin) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(82 / (2 * TAN * cam.aspect), 56 / TAN) * (intro || ended ? introFar : 1.04);
   // when the visit is over the model moves up, to make room for the result
   out.tgt.set(0, 0, 14).addScaledVector(upD, (intro || ended ? introUp : .0) * 2 * d * TAN); out.pos.copy(out.tgt).addScaledVector(e, d);
 }
+const bIn = V(), bOut = V(), bUp = V();
+function frameAt(pl, s) { const a = arch(s, pl.up); worldDir(pl.up, bOut.set(a.nx, 0, a.nz)); worldDir(pl.up, bUp.set(0, 1, 0)); worldDir(pl.up, bIn.set(a.nz, 0, -a.nx)); return a; }   // in the room: away from the mouth, towards the biting edge, and on along the row
 function poseFor(pl, s, out) {  // leaned in on one place, looking at the point s along the arch
+  if (inChair) { const a = frameAt(pl, s), e = pl.eye, upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(pl.span / (2 * TAN * cam.aspect), pl.span * .62 / TAN), tall = 2 * d * TAN, at = world(pl.up, V(a.x, 7.6, a.z));
+    if (pl.mir) { out.M.copy(at).addScaledVector(bOut, -pl.off).addScaledVector(bUp, pl.my - 2); out.N.copy(e).add(tmp3.copy(at).sub(out.M).normalize()).normalize(); at.lerp(out.M, .62); }   // the mirror is turned so that it sends the light from the teeth to your eye
+    out.tgt.copy(at).addScaledVector(upD, -.045 * tall); out.pos.copy(out.tgt).addScaledVector(e, d); out.upp = TUNE.follow * tall / (stage.clientHeight || 600); return; }
   const a = arch(s), inner = pl.side === 0, e = V(a.nx * (inner ? .63 : .9), inner ? .78 : .44, a.nz * (inner ? .63 : .9)).normalize(), upD = UP.clone().addScaledVector(e, -e.y).normalize();
   const d = Math.max(pl.span / (2 * TAN * cam.aspect), pl.span * .6 / TAN), tall = 2 * d * TAN;
   if (inner) { out.M.set(a.x - a.nx * pl.off, pl.my, a.z - a.nz * pl.off); out.tgt.copy(out.M).addScaledVector(upD, -.13 * tall); }
@@ -631,7 +693,7 @@ function restore(k) {   // the mouth is laid out again the way it always is for 
   nicks = k.g; extra = k.e; tLeft = k.t; swaps = k.w; picks = k.pk || 0; fits = k.ft || 0; taught = k.taught; lesson.have = new Set(k.have); lesson.red = k.red; seen.clear(); k.seen.forEach(i => seen.add(PLACES[i])); PLACES.forEach((pl, i) => { [pl.checked, pl.said, pl.swept] = k.ch[i]; }); kind = k.kind;
   for (const z of red) { if (z.c.state >= 2) z.k = 0; else if (k.red || k.taught) z.k = 1; } paintGum(); if (!guided) lessonOver(); say('clock', clockText(tLeft)); hud(); }
 // a crumb of tartar that stays behind until you rinse
-function bit(pl, s, y, rr) { const a = arch(s), m = add(lumpGeo, grit); m.castShadow = false; m.scale.set(.34 * rr, .28 * rr, .16 * rr); m.rotation.y = Math.atan2(a.nx, a.nz); m.position.copy(onSurface(pl.side, s, y, .08)); crumbs.push({ pl, s, y, r: rr, mesh: m }); }
+function bit(pl, s, y, rr) { const a = arch(s, pl.up), m = add(lumpGeo, grit, jaws[pl.up]); m.castShadow = false; m.scale.set(.34 * rr, .28 * rr, .16 * rr); m.rotation.y = Math.atan2(a.nx, a.nz); m.position.copy(onSurface(pl.side, s, y, .08)); crumbs.push({ pl, s, y, r: rr, mesh: m }); }
 const learning = () => patient === 1 && visit === 1 && !played();   // the very first visit: no clock, and a lesson on the first teeth
 // The first minute is learned by trying, not by reading. A first test with someone who had never seen the game showed she was lost; cards that explain
 // each step fixed that but made it a lesson to read. What the owner wants is what he sees when people play his other game: quiet, trying, working it out.
@@ -666,7 +728,7 @@ const RANKS = [[0, 'New in the practice'], [1, 'First healthy mouth'], [2, 'Stea
 const healthy = () => record.filter(o => o === 2).length, rankOf = h => RANKS.filter(q => h >= q[0]).pop(), nextRank = h => RANKS.find(q => q[0] > h);
 // Every visit is booked for a time, as in a practice: more for a mouth with more to do, and for thick tartar. The very first visit gets more, because the moves are new.
 // The owner first asked for no clock at all, then played it and found it too easy: "a little bit of pressure", "time is money". So the clock is back, and it can be switched off in the waiting room.
-const bookedFor = () => drill ? 3600 : Math.round((120 + 5 * chips.reduce((n, c) => n + (c.layers > 1 ? 1.5 : 1), 0)) * (learning() ? 1.6 : 1) / 15) * 15;   // two minutes to go round the six places and change tools, and five seconds a piece. My own guess at a fair time; to be tuned with real thumbs
+const bookedFor = () => drill ? 3600 : Math.round(((STOOL ? 195 : 120) + 5 * chips.reduce((n, c) => n + (c.layers > 1 ? 1.5 : 1), 0)) * (learning() ? 1.3 : 1) / 15) * 15;   // a good three minutes to go round the twelve places and change tools (two for the six on the tray), and five seconds a piece. My own guess at a fair time; to be tuned with real thumbs
 const clockText = sec => { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 function say(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 // All four tools lie there from the first minute on. Which one fits what you see is the thing to learn, and there are two ways to play it. Guided: a short line
@@ -684,24 +746,27 @@ const cleanAt = pl => drill ? !todo(pl) : !open(pl) && !crumbs.some(q => q.pl ==
 const nextTo = (pl, dir) => PLACES.filter(q => q.side === pl.side && (dir > 0 ? q.lo > pl.hi : q.hi < pl.lo)).sort((a, b) => dir * (a.lo - b.lo))[0];
 // The six places are one way round the mouth: along the outside, round the last back tooth, along the inside, and round the other end back to the start. And at
 // every place the other side is just over the teeth. So you never have to step back to see the whole mouth in order to get somewhere.
-const across = pl => PLACES.find(q => q !== pl && q.lo === pl.lo && q.side !== pl.side), beside = (pl, dir) => nextTo(pl, dir) || across(pl), mayGo = () => view === 'place' && !ended && !(inLesson() && !lesson.out);
+const across = pl => PLACES.find(q => q !== pl && q.up === pl.up && q.lo === pl.lo && q.side !== pl.side), other = pl => STOOL ? PLACES[(PLACES.indexOf(pl) + 6) % 12] : null, beside = (pl, dir) => nextTo(pl, dir) || across(pl), mayGo = () => view === 'place' && !ended && !(inLesson() && !lesson.out);
 // when this place is clean: which way is the nearest one that is not? 'L', 'R', 'O' (over the teeth) or '' when the whole mouth is clean. With a choice it goes on round the mouth
-function wayOn() { if (!mayGo() || !cleanAt(place)) return ''; const f = place.side ? 1 : -1, o = across(place), been = new Set([place]); let lot = [[f, beside(place, f)], [-f, beside(place, -f)], [0, o]].map(([d, q]) => [q === o ? 0 : d, q]);
-  while (lot.length) { const hit = lot.find(([, q]) => !cleanAt(q)); if (hit) return hit[0] ? hit[0] > 0 ? 'R' : 'L' : 'O'; for (const [, q] of lot) been.add(q); lot = lot.flatMap(([d, q]) => [beside(q, f), beside(q, -f), across(q)].map(n => [d, n])).filter(([, n]) => !been.has(n)); } return ''; }
+function wayOn() { if (!mayGo() || !cleanAt(place)) return ''; const f = place.side & 1 ? 1 : -1, o = across(place), j = other(place), been = new Set([place]); let lot = [[f, beside(place, f)], [-f, beside(place, -f)], [0, o]].map(([d, q]) => [q === o ? 0 : d, q]).concat(j ? [['J', j]] : []);
+  while (lot.length) { const hit = lot.find(([, q]) => !cleanAt(q)); if (hit) return hit[0] === 'J' ? 'J' : hit[0] ? hit[0] > 0 ? 'R' : 'L' : 'O'; for (const [, q] of lot) been.add(q); lot = lot.flatMap(([d, q]) => [beside(q, f), beside(q, -f), across(q), other(q)].filter(Boolean).map(n => [d, n])).filter(([, n]) => !been.has(n)); } return ''; }
 function goOver(s) { const q = place && across(place); if (!q || !mayGo()) return false; crossed = true; past = 0; did.over = true; enter(q, 0, s === undefined ? tip.s : s); swing(.62); tone(520, 640, .07, .07); return true; }
-function goAlong(dir) { const q = nextTo(place, dir); if (!q) return goOver(dir > 0 ? place.hi : place.lo); enter(q, dir); swing(.7); tone(520, 640, .07, .07); return true; }
+function goJaw() { const q = place && other(place); if (!q || !mayGo()) return false; enter(q); swing(.8); tone(520, 700, .07, .07); return true; }
+function goAlong(dir) { const q = nextTo(place, dir); if (!q) return goOver(dir > 0 ? place.hi : place.lo); const a = STOOL ? { ...readAxes(place) } : null; enter(q, dir); swing(.7); tone(520, 640, .07, .07);
+  // on the stool the view can turn by a quarter here. Then the rest of the same swipe would suddenly mean something else, so it does nothing until the finger is lifted
+  if (a) { const b = readAxes(place); if (a.sx * b.sx + a.sy * b.sy < .8) crossed = true; } slid = true; flickOk = false; past = 0; return true; }
 // when a group of teeth is clean, a light runs once across the picture with a soft chime, so you know you can stop here
 function gleam() { const g = $('gleam'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); tone(660, 990, .22, .12); }
 const toolHasWork = () => { const mine = here(); return kind === 'scaler' ? mine.some(c => c.state === 1) : kind === 'polisher' ? mine.some(c => c.state === 2) : kind === 'spray' ? crumbs.some(k => k.pl === place) : mine.some(c => c.state === 0); };
 // Which tool has work here that the one in your hand does not? 'back' when the place is clean.
 const redNow = () => red.some(z => z.pl === place && z.c.state === 0 && (z.k > .5 || z.rise)), felt = pl => has('mask') ? !pl.said : quiet.has(pl) && chips.some(c => c.pl === pl && c.state === 0);   // felt: the gum looks fine, but the patient's form names this place. A smoker's gum never turns red, so there every place counts until it has been checked, whether something hides in it or not
 const workHere = () => { const mine = here(); return { scaler: mine.some(c => c.state === 1), polisher: mine.some(c => c.state === 2), spray: crumbs.some(k => k.pl === place), probe: redNow() || felt(place) }; };
-const ASKS = { scaler: 'Hard tartar sits on the tooth. What gets it off?', spray: 'Loose bits are left behind. What clears them away?', polisher: 'The tartar is off, but a stain is left. What rubs it away?' };
+const ASKS = { scaler: 'Hard tartar. What gets it off?', spray: 'Loose bits. What clears them?', polisher: 'A rough stain. What smooths it?' };
 function situation() {   // the gum comes first: you check it before you clean
-  if (!guided || drill || ended || intro || view !== 'place' || !place || swap > 0) return null; const work = workHere(); if (work.probe) return kind === 'probe' ? null : ['probe', redNow() ? 'The gum is red here. What is hiding under it?' : has('mask') ? 'A smoker\u2019s gum stays pale, whatever is under it. How could you check?' : 'It looks fine, but the patient feels something here. What could tell you more?'];
+  if (!guided || drill || ended || intro || view !== 'place' || !place || swap > 0) return null; const work = workHere(); if (work.probe) return kind === 'probe' ? null : ['probe', redNow() ? 'The gum is red. What hides under it?' : has('mask') ? 'Pale gum. Is it clean underneath?' : 'Looks fine, but it feels sore.'];
   if (work[kind]) return null; const k = ['scaler', 'spray', 'polisher'].find(k => work[k]); return k ? [k, ASKS[k]] : null; }
 // was there anything to do for the tool you just picked up? Checking gum you have not checked yet is never wrong.
-const fitted = k => k === 'probe' ? workHere().probe || !place.said : workHere()[k] || k === 'spray' && (place.side === 0 && fog > .2 || nicked.some(z => z.pl === place && z.bead && !z.wash));
+const fitted = k => k === 'probe' ? workHere().probe || !place.said : workHere()[k] || k === 'spray' && (place.mir && fog > .2 || nicked.some(z => z.pl === place && z.bead && !z.wash));
 function needTool() {
   if (!place) return ''; if (drill) return todo(place) && kind !== drill.tool ? drill.tool : ''; const mine = here(), work = workHere();
   if (work[kind]) return ''; const les = inLesson();
@@ -716,8 +781,8 @@ function coach() {
   else if (view === 'place') t = sit ? sit[1] : '';
   else if (!guided && learning()) t = seen.size ? '' : 'What do you see in this mouth?';
   else if (view === 'over') t = first || seen.size ? ''
-    : visit > 1 ? (lastTold ? 'The patient says: "' + SAID[hist[visit - 2].did] + '" ' : '') + (sore.length ? 'Why might the gum be sore in places?' : 'Does the mouth agree?')
-    : caseOf(patient) && caseOf(patient).ask ? '\u201c' + caseOf(patient).says + '\u201d ' + caseOf(patient).ask
+    : visit > 1 ? lastTold ? '\u201c' + SAID[hist[visit - 2].did] + '\u201d' : ''
+    : caseOf(patient) && caseOf(patient).ask ? caseOf(patient).ask
     : patient > 1 ? 'A new patient. What do you see in this mouth?' : '';
   say('hint', t);
   const want = view !== 'place' || ended ? '' : guided && les && lesson.fresh ? lesson.fresh : now < wrongUntil ? wrongWant : cleanAt(place) ? (wayOn() ? '' : 'back') : guided && lit ? sit ? sit[0] : needTool() : '';
@@ -727,11 +792,14 @@ function coach() {
   if (first && view === 'place' && !ended) { const mine = here();
     show = kind === 'scaler' && !did.scrape && mine.some(c => c.state === 1) ? (chips.some(c => c.hooked) ? 'pull' : 'hook') : kind === 'polisher' && !did.polish && mine.some(c => c.state === 2) ? 'sweep'
       : kind === 'spray' && !did.rinse && crumbs.some(k => k.pl === place) ? 'sweep' : kind === 'probe' && !did.probe && red.some(z => z.pl === place && z.c.state === 0) ? 'sweep' : ''; }
-  if (wayOn() === 'O' && !did.over) { $('ghost').dataset.show = pid === null ? place.side ? 'over' : 'over-in' : ''; } else $('ghost').dataset.show = pid === null && show && nudged ? show + (show !== 'sweep' && place.side === 0 ? '-in' : '') : '';
+  if (wayOn() === 'O' && !did.over) { $('ghost').dataset.show = pid === null ? STOOL || place.side ? 'over' : 'over-in' : ''; } else $('ghost').dataset.show = pid === null && show && nudged ? show + (show !== 'sweep' && place.side === 0 && !STOOL ? '-in' : '') : '';
   // on the whole mouth of the first visit the circles with work pulse until you have picked one, and Finish pulses once every circle shows a tick
   marks.forEach(b => b.classList.toggle('first', first && !drill && view === 'over' && !ended && !asking && seen.size < 2 && b.classList.contains('work')));
   $('finish').classList.toggle('want', first && view === 'over' && !ended && PLACES.every(pl => !redHere(pl) && !open(pl) && !crumbs.some(q => q.pl === pl)));
 }
+// On the stool the row does not always run from left to right. The two arrows stand where the row goes on, and the ring that shows a move turns the way the tooth stands.
+function layWays() { if (!STOOL) return; const { sx, sy, cx, cy } = readAxes(place); for (const [id, d] of [['goL', -1], ['goR', 1]]) { const b = $(id), x = sx * d, y = sy * d, up = Math.abs(y) > Math.abs(x) * 1.15; b.dataset.at = up ? y < 0 ? 'top' : 'bottom' : x < 0 ? 'left' : 'right'; b.style.setProperty('--turn', (Math.round(Math.atan2(y, x) * 180 / Math.PI) + (d < 0 ? 180 : 0)) + 'deg'); }
+  $('ghost').style.setProperty('--turn', Math.round(Math.atan2(cx, -cy) * 180 / Math.PI) + 'deg'); const q = across(place); frameAt(place, sc); $('across').style.setProperty('--turn', Math.round(Math.atan2(cx, -cy) * 180 / Math.PI) + 'deg'); }
 function hud() {
   lessonAdvance();
   const n = place ? todo(place) : 0, cr = !!place && crumbs.some(k => k.pl === place);
@@ -739,27 +807,27 @@ function hud() {
   $('nicks').hidden = true; $('home').hidden = intro || view === 'place' || ended; $('where').hidden = view === 'desk'; $('clock').hidden = calm || intro || ended || !!drill;
   if (view === 'place' && !ended) { const ok = cleanAt(place); if (ok && !place.done) gleam(); place.done = ok; }
   // the ways on are always there, quietly; the one that leads to the nearest work stands out once this place is clean. In a practice round only that one shows
-  { const on = wayOn(), may = mayGo(), o = place ? place.side : 0; for (const [id, k, d] of [['goL', 'L', -1], ['goR', 'R', 1]]) { const b = $(id); b.hidden = !may || !!drill && on !== k; b.classList.toggle('want', on === k); if (may) b.setAttribute('aria-label', 'To ' + beside(place, d).name.toLowerCase()); }
+  { const on = wayOn(), may = mayGo(), o = place ? place.side & 1 : 0; if (may) layWays(); { const j = $('jaw'); j.hidden = !STOOL || !may || !!drill && on !== 'J'; j.classList.toggle('want', on === 'J'); if (place) say('jaw', place.up ? 'Lower teeth' : 'Upper teeth'); } for (const [id, k, d] of [['goL', 'L', -1], ['goR', 'R', 1]]) { const b = $(id); b.hidden = !may || !!drill && on !== k; b.classList.toggle('want', on === k); if (may) b.setAttribute('aria-label', 'To ' + beside(place, d).name.toLowerCase()); }
     const b = $('across'); b.hidden = !may || !!drill && on !== 'O'; b.classList.toggle('want', on === 'O'); b.classList.toggle('in', !o); say('acrossTo', o ? 'Inside' : 'Outside'); }
   if (guided && !drill && mayGo() && PLACES.every(cleanAt)) { clearTimeout(outTimer); outTimer = setTimeout(() => { if (guided && mayGo() && pid === null && PLACES.every(cleanAt)) leave(); }, 1700); }   // all clean: the view goes back by itself, so you see the whole of it and the way to finish
   { const show = !drill && !!caseOf(patient).chart && view === 'over' && !ended && !intro && !asking; $('toDesk').hidden = !show; $('toDesk').classList.toggle('alone', !seen.size); $('toChair').hidden = view !== 'desk' || ended || intro; say('toChair', seen.size ? 'Back to the chair' : 'Go to the chair'); }
   $('tools').hidden = view !== 'place' || ended; $('finish').hidden = !!drill || intro || view !== 'over' || ended || !seen.size; $('marks').hidden = intro || view !== 'over' || (ended && !asking);
   for (const b of document.querySelectorAll('#tools [data-tool]')) { b.setAttribute('aria-pressed', String(!swap && b.dataset.tool === kind)); b.classList.toggle('taking', swap > 0 && b.dataset.tool === swapTo); if (b.dataset.tool === 'probe') { const ok = !!place && place.checked && here().some(c => c.deep); b.classList.toggle('ok', ok); b.setAttribute('aria-label', ok ? 'Probe, found what was hiding here' : 'Probe'); } }
-  PLACES.forEach((pl, i) => { const b = marks[i], k = todo(pl), cr = crumbs.some(q => q.pl === pl), was = !redHere(pl) && !(guided && !drill && felt(pl)); b.hidden = !!task && !task.at.includes(i); b.className = 'mark' + (k || cr ? ' work' : was ? ' clear' : '');  // a tick needs it all: gum checked from end to end, nothing left that you know of, and rinsed
+  marks.forEach(b => { const all = b.all, pl = all[0], sum = all.reduce((n, q) => n + todo(q), 0), k = sum, cr = crumbs.some(q => all.includes(q.pl)), hot = all.some(redHere), was = !hot && !(guided && !drill && all.some(felt)); b.hidden = !!task && !task.at.some(i => all.includes(PLACES[i])); b.className = 'mark' + (k || cr ? ' work' : was ? ' clear' : '');  // a tick needs it all: gum checked from end to end, nothing left that you know of, and rinsed
     b.innerHTML = k ? String(k) : cr ? '<svg viewBox="0 0 24 24"><path d="M12 4c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0C7 10.5 9 8 12 4z"/></svg>' : was ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '?';
-    b.setAttribute('aria-label', pl.name + (k ? ', ' + k + ' to do' : cr ? ', needs a rinse' : was ? ', checked and clean' : redHere(pl) ? ', red gum to check' : ', still to check')); });
+    b.setAttribute('aria-label', (all.length > 1 ? pl.name.replace(', outside', '') : pl.name) + (k ? ', ' + k + ' to do' : cr ? ', needs a rinse' : was ? ', checked and clean' : hot ? ', red gum to check' : ', still to check')); });
   // while you choose the advice, each marker shows how many pieces its place had at the start
-  if (asking) PLACES.forEach((pl, i) => { const n = chips.filter(c => c.pl === pl).length; marks[i].className = 'mark work'; marks[i].innerHTML = String(n); marks[i].setAttribute('aria-label', pl.name + ', ' + n + ' pieces at the start'); });
+  if (asking) marks.forEach((b, i) => { const n = chips.filter(c => b.all.includes(c.pl)).length; marks[i].className = 'mark work'; marks[i].innerHTML = String(n); marks[i].setAttribute('aria-label', b.all[0].short + ', ' + n + ' pieces at the start'); });
   if (drill && !intro && !ended && !roundDone && PLACES.every(cleanAt)) { roundDone = true; setTimeout(endRound, 1100); }
-  coach();
+  document.body.classList.toggle('placed', view === 'place' && !ended); coach();
 }
 // Changing tools takes a moment, as it does at the chair: you put one down and pick the next one up. For that moment your hand is empty and the booked
 // time runs on. So which tool you take, and when, is a call you make: scale a whole group of teeth and then rinse, or change for every lump and lose time.
-let swap = 0, swapTo = '', swaps = 0, past = 0, flickOk = true, crossed = false, outTimer = 0;
+let swap = 0, swapTo = '', swaps = 0, past = 0, flickOk = true, crossed = false, slid = false, outTimer = 0;   // slid: this swipe has already gone on to the next teeth, so letting go does not also throw the tool over them
 function takeTool(k) { if (view !== 'place' || ended) return; if (swap ? k === swapTo : k === kind) return; unhook(); hissOff(); press = 0;
   if (swap && k === kind) { swaps--; tone(430, 520, .05, .05); if (held === kind) { swap = 0; swapTo = ''; } else { swapTo = k; swap = HALF * (1 + inHand); } return hud(); }   // if you had not let go of it yet, it just comes back; otherwise the hand goes and gets it
   swapTo = k; swap = TUNE.swap; swaps++; tone(420, 300, .07, .06); hud(); }
-function setTool(k) { swap = 0; swapTo = ''; unhook(); hissOff(); press = 0; miss = 0; wrongUntil = 0; kind = held = k; for (const name in shapes) shapes[name].visible = !!place && name === kind + (place.side === 0 ? 1 : 0); hud(); }
+function setTool(k) { swap = 0; swapTo = ''; unhook(); hissOff(); press = 0; miss = 0; wrongUntil = 0; kind = held = k; for (const name in shapes) shapes[name].visible = !!place && name === kind + (place.hook ? 1 : 0); hud(); }
 function unhook() { const c = chips.find(c => c.hooked); if (c) { c.hooked = false; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); } }
 function swing(time) { from.pos.copy(cur.pos); from.tgt.copy(cur.tgt); tk = 0; tkFor = time || .85; }
 // A second test with a newcomer showed the one thing she could not work out: she saw tartar on the next tooth, moved the tool towards it, and it stopped
@@ -772,8 +840,8 @@ function enter(pl, dir, at) {
   else { const hid = chips.filter(c => c.pl === pl && c.state === 0 && !quiet.has(pl)); if (hid.length && pl === PLACES[0]) { tip.s = clamp(Math.max(...hid.map(c => c.s)) + 3.2, pl.lo, pl.hi); tip.y = gumAt(pl.side, tip.s) + 4; } }
   if (dir) { tip.s = dir > 0 ? pl.lo : pl.hi; tip.y = Math.min(topAt(pl.side, tip.s) - .3, gumAt(pl.side, tip.s) + Math.max(1.5, rel)); sc = clamp(tip.s, pl.lo + 9, pl.hi - 9); }
   if (at !== undefined) { tip.s = clamp(at, pl.lo, pl.hi); tip.y = topAt(pl.side, tip.s) - 1; sc = clamp(tip.s, pl.lo + 9, pl.hi - 9); }   // over the teeth: you arrive at the same teeth, just under their biting edge
-  if (pl.side === 0) { rigSize = pl.span / 28.6; discTo.setFromUnitVectors(V(0, 0, 1), V(0, pl.tilt, Math.sqrt(1 - pl.tilt * pl.tilt))); }
-  if ((dir || at !== undefined) && inHand > .5 && !CALMER.matches) { toolT = 0; toolFrom.copy(tool.position); toolWas = Object.keys(shapes).find(k => shapes[k].visible) || ''; } else toolT = 1;
+  if (pl.mir && STOOL) rigSize = pl.up ? 1.12 : 1.08; else if (pl.mir) { rigSize = pl.span / 28.6; discTo.setFromUnitVectors(V(0, 0, 1), V(0, pl.tilt, Math.sqrt(1 - pl.tilt * pl.tilt))); }
+  if ((dir || at !== undefined) && inHand > .5 && !CALMER.matches) { toolT = 0; graspPl = null; toolFrom.copy(tool.position); toolWas = Object.keys(shapes).find(k => shapes[k].visible) || ''; } else toolT = 1;
   depthNow = null; tool.visible = true; poseFor(pl, sc, goal); upp = goal.upp; swing(); setTool(kind);   // the game never hands you a tool: you hold what you last held
   if (sw > 0) { swap = Math.max(sw, HALF * (1 + inHand)); swapTo = st; held = had; hud(); }
 }
@@ -786,38 +854,43 @@ const DESK = (() => {
   g.add(shell, rim, arm, glass); g.visible = false; scene.add(g);
   const plate = (w, h, rad, deep) => { const s = new T.Shape(), a = w / 2, b = h / 2; s.moveTo(-a + rad, -b); s.lineTo(a - rad, -b); s.quadraticCurveTo(a, -b, a, -b + rad); s.lineTo(a, b - rad); s.quadraticCurveTo(a, b, a - rad, b); s.lineTo(-a + rad, b); s.quadraticCurveTo(-a, b, -a, b - rad); s.lineTo(-a, -b + rad); s.quadraticCurveTo(-a, -b, -a + rad, -b); return deep ? new T.ExtrudeGeometry(s, { depth: deep, bevelSize: 1.2, bevelThickness: 1.2, bevelSegments: 4, curveSegments: 10 }) : new T.ShapeGeometry(s, 10); };
   let W = 345, H = 560, K = .72, outline = null, outlineOf = null, map = null, far = 1000; const at = V(), eye = V(), look = V(Math.sin(.84), -.06, -Math.cos(.84)).normalize();
-  // the outline of every tooth from above: the points of the model that lie furthest out
-  function outlines() { if (outline && outlineOf === crowded) return outline; outlineOf = crowded; return outline = teeth.map((t, i) => { const P = made['tooth_' + String(i).padStart(2, '0')].geometry.attributes.position, pts = []; for (let k = 0; k < P.count; k += 2) pts.push([P.getX(k), P.getZ(k)]);
+  // the outline of every tooth from above: the points of the model that lie furthest out, seen from its own middle (along the row, and outwards)
+  function outlines() { if (outline && outlineOf === crowded) return outline; outlineOf = crowded; return outline = (STOOL ? [0, 1] : [0]).map(up => (up ? window.JAW_UP.teeth : teeth).map((t, i) => { const P = made[(up ? 'up_tooth_' : 'tooth_') + String(i).padStart(2, '0')].geometry.attributes.position, a = arch(t.s, up), pts = []; let mx = 0, mz = 0; for (let k = 0; k < P.count; k += 2) { mx += P.getX(k); mz += P.getZ(k); } mx /= P.count / 2; mz /= P.count / 2;
+    for (let k = 0; k < P.count; k += 2) { const x0 = P.getX(k) - mx, z0 = P.getZ(k) - mz; pts.push([x0 * a.nz - z0 * a.nx, x0 * a.nx + z0 * a.nz]); }
     pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = list => { const h = []; for (const q of list) { while (h.length > 1 && turn(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
-    const hull = half(pts).concat(half(pts.slice().reverse())); let mx = 0, mz = 0; for (const q of hull) { mx += q[0] / hull.length; mz += q[1] / hull.length; } const a = arch(t.s); return { hull, x: mx, z: mz, nx: a.nx, nz: a.nz, kind: t.kind }; }); }
+    return { hull: half(pts).concat(half(pts.slice().reverse())), s: t.s, kind: t.kind }; })); }
   const wrap = (text, w) => { const out = []; let line = ''; for (const word of text.split(' ')) { const next = line ? line + ' ' + word : word; if (line && x.measureText(next).width > w) { out.push(line); line = word; } else line = next; } if (line) out.push(line); return out; };
   const INK = '#12302f', SOFT = '#4d6462', DYE = '#6536d6', FEEL2 = '#b8336a', font = (w, s) => { x.font = w + ' ' + s + 'px "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif'; };
   function paint(d) { const px = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), low = (stage.clientHeight || 700) < 720, pad = 18; c.width = Math.round(W * px); c.height = Math.round(H * px); tex.dispose(); x.setTransform(px, 0, 0, px, 0, 0); x.fillStyle = '#fbfdfc'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
     x.fillStyle = INK; x.textAlign = 'left'; font(600, 22); x.fillText(d.name, pad, 36); x.textAlign = 'right'; x.fillStyle = SOFT; font(500, 15); x.fillText(d.right, W - pad, 35); x.textAlign = 'left'; x.fillText(d.sub, pad, 57); x.fillStyle = 'rgba(18,48,47,.16)'; x.fillRect(pad, 69, W - 2 * pad, 1);
-    // the row of teeth
-    const k = Math.min((W - 2 * pad) / 84, (low ? 190 : 250) / 60), ox = W / 2, oz = 106 + 8 * k, X = v => ox + v * k, Z = v => oz + v * k, T2 = outlines(); map = { k, ox, oz };
-    const trace = (pts, close) => { x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(X(q[0]), Z(q[1])) : x.moveTo(X(q[0]), Z(q[1]))); if (close) x.closePath(); }; x.lineJoin = x.lineCap = 'round';
-    T2.forEach((q, i) => { trace(q.hull, true); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 1.5; x.strokeStyle = '#6f8583'; x.stroke(); const tx = q.nz, tz = -q.nx, p = (u, v) => [q.x + tx * u + q.nx * v, q.z + tz * u + q.nz * v]; x.lineWidth = 1.1; x.strokeStyle = '#a9b8b6';
-      if (q.kind === 'mol') { trace([p(-3.4, .2), p(-1.2, -.3), p(1.2, .3), p(3.4, -.1)]); x.stroke(); trace([p(-1.3, 2.6), p(-1.2, -.3)]); x.stroke(); trace([p(1.2, .3), p(1.1, -2.8)]); x.stroke(); } else if (q.kind === 'pm') { trace([p(-1.7, .2), p(0, -.35), p(1.7, .2)]); x.stroke(); } else { trace([p(-1.5, .1), p(1.5, .1)]); x.stroke(); }
-      const no = i < 7 ? 47 - i : 24 + i, a = 10.4 + (q.kind === 'mol' ? 1.2 : 0); x.fillStyle = SOFT; font(500, 12.5); x.textAlign = 'center'; x.fillText(String(no), X(q.x + q.nx * a), Z(q.z + q.nz * a) + 4.5); });
-    const edge = (q, side, off) => { const s = side ? 1 : -1, e = q.hull.map(v => [v, (v[0] - q.x) * q.nx + (v[1] - q.z) * q.nz, (v[0] - q.x) * q.nz - (v[1] - q.z) * q.nx]), m = Math.max(...e.map(v => v[1] * s)), w = Math.max(...e.map(v => Math.abs(v[2]))); return e.filter(v => v[1] * s > m * .42 && Math.abs(v[2]) < w * .86).sort((a, b) => a[2] - b[2]).map(v => [v[0][0] + q.nx * s * off, v[0][1] + q.nz * s * off]); };
-    for (const pl of d.feel) { x.strokeStyle = FEEL2; x.lineWidth = 2.6; x.setLineDash([1, 5.5]); const pts = []; for (let s = pl.lo + 1; s <= pl.hi - 1; s += 1) { const a = arch(s), o = pl.side ? 6.1 : -6.4; pts.push([a.x + a.nx * o, a.z + a.nz * o]); } trace(pts); x.stroke(); x.setLineDash([]); }
-    d.marks.forEach((n, j) => { if (!n) return; const q = T2[j % 14], e = edge(q, j < 14 ? 1 : 0, .25); if (e.length < 2) return; trace(e); x.lineWidth = 3.2 + Math.min(3, n) * .9; x.strokeStyle = DYE; x.stroke(); });
-    x.fillStyle = SOFT; font(600, 13); x.textAlign = 'center'; x.fillText('Right', X(-31), 92); x.fillText('Lower teeth', W / 2, 92); x.fillText('Left', X(31), 92);
-    { const rows = [d.marks.some(Boolean) ? [d.old, 0] : null, d.feel.length ? ['Feels sore', 1] : null].filter(Boolean); font(500, 13); rows.forEach(([text, kind2], i) => { const w = x.measureText(text).width + 24, lx = W / 2 - w / 2, y = Z(3) + i * 21 - (rows.length - 1) * 10; x.lineWidth = kind2 ? 2.6 : 5; x.strokeStyle = kind2 ? FEEL2 : DYE; if (kind2) x.setLineDash([1, 5.5]); x.beginPath(); x.moveTo(lx, y); x.lineTo(lx + 16, y); x.stroke(); x.setLineDash([]); x.fillStyle = INK; x.textAlign = 'left'; x.fillText(text, lx + 24, y + 4.5); }); }
+    // The teeth as every practice draws them: the upper row above, the lower row below, the patient's right on your left, and each tooth under its number (the first digit is the
+    // quarter of the mouth, the second counts from the middle). The cheek side is on the outside of each row, the tongue side towards the line between them.
+    const k = (W - 2 * pad) / 112, ox = W / 2, T2 = outlines(), rows = T2.length > 1 ? [[1, 128, -1], [0, 212, 1]] : [[0, 140, 1]]; map = { k, ox, rows };
+    x.lineJoin = x.lineCap = 'round'; const base = rows[rows.length - 1][1];
+    for (const [up, y0, dn] of rows) { const X = v => ox + v * k, Y = v => y0 + v * k * dn, trace = (q, pts, close) => { x.beginPath(); pts.forEach((v, i) => i ? x.lineTo(X(q.s + v[0]), Y(v[1])) : x.moveTo(X(q.s + v[0]), Y(v[1]))); if (close) x.closePath(); };
+      T2[up].forEach((q, i) => { trace(q, q.hull, true); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 1.3; x.strokeStyle = '#6f8583'; x.stroke(); x.lineWidth = 1; x.strokeStyle = '#a9b8b6';
+        if (q.kind === 'mol') { trace(q, [[-3.2, .2], [-1.2, -.3], [1.2, .3], [3.2, -.1]]); x.stroke(); trace(q, [[-1.3, 2.4], [-1.2, -.3]]); x.stroke(); trace(q, [[1.2, .3], [1.1, -2.6]]); x.stroke(); } else if (q.kind === 'pm') { trace(q, [[-1.5, .2], [0, -.3], [1.5, .2]]); x.stroke(); } else { trace(q, [[-1.3, .1], [1.3, .1]]); x.stroke(); }
+        x.fillStyle = SOFT; font(500, 12); x.textAlign = 'center'; x.fillText(String(up ? i < 7 ? 17 - i : 14 + i : i < 7 ? 47 - i : 24 + i), X(q.s), y0 + dn * 31 + 4); });
+      for (const pl of d.feel) if (pl.up === up) { const v = pl.side & 1 ? 6.6 : -6.6; x.strokeStyle = FEEL2; x.lineWidth = 2.6; x.setLineDash([1, 5.5]); x.beginPath(); x.moveTo(X(pl.lo + 1), Y(v)); x.lineTo(X(pl.hi - 1), Y(v)); x.stroke(); x.setLineDash([]); }
+      d.marks.slice(up * 28, up * 28 + 28).forEach((n, j) => { if (!n) return; const q = T2[up][j % 14], s = j < 14 ? 1 : -1, m = Math.max(...q.hull.map(v => v[1] * s)), w = Math.max(...q.hull.map(v => Math.abs(v[0]))), e = q.hull.filter(v => v[1] * s > m * .42 && Math.abs(v[0]) < w * .9).sort((a, b) => a[0] - b[0]).map(v => [v[0], v[1] + s * .2]); if (e.length < 2) return; trace(q, e); x.lineWidth = 2.6 + Math.min(3, n) * .8; x.strokeStyle = DYE; x.stroke(); }); }
+    x.fillStyle = 'rgba(18,48,47,.2)'; if (rows.length > 1) x.fillRect(pad, (rows[0][1] + base) / 2 - .5, W - 2 * pad, 1); x.fillRect(ox - .5, rows[0][1] - 24, 1, base - rows[0][1] + 48);
+    x.fillStyle = SOFT; font(500, 12.5); x.textAlign = 'left'; x.fillText('Right', pad, 86); x.textAlign = 'right'; x.fillText('Left', W - pad, 86);
+    let lx = pad; { const key = [d.marks.some(Boolean) ? [d.old, 0] : null, d.feel.length ? ['Feels sore', 1] : null].filter(Boolean); font(500, 13); for (const [text, kind2] of key) { const y = base + 56; x.lineWidth = kind2 ? 2.6 : 5; x.strokeStyle = kind2 ? FEEL2 : DYE; if (kind2) x.setLineDash([1, 5.5]); x.beginPath(); x.moveTo(lx + 2, y); x.lineTo(lx + 18, y); x.stroke(); x.setLineDash([]); x.fillStyle = INK; x.textAlign = 'left'; x.fillText(text, lx + 26, y + 4.5); lx += x.measureText(text).width + 46; } }
     // what is written down
-    let y = Z(49) + (low ? 16 : 24); x.textAlign = 'left'; for (const [head, text] of d.notes) { font(500, 13.5); x.fillStyle = SOFT; x.fillText(head, pad, y); y += low ? 17 : 19; font(600, low ? 15 : 16); x.fillStyle = INK; for (const line of wrap(text, W - 2 * pad)) { x.fillText(line, pad, y); y += low ? 18 : 20; } y += low ? 5 : 10; } tex.needsUpdate = true; still = 0; return y; }
+    let y = base + (lx > pad ? 88 : 66); x.textAlign = 'left'; for (const [head, text] of d.notes) { font(500, 13.5); x.fillStyle = SOFT; x.fillText(head, pad, y); y += low ? 17 : 19; font(600, low ? 15 : 16); x.fillStyle = INK; for (const line of wrap(text, W - 2 * pad)) { x.fillText(line, pad, y); y += low ? 18 : 20; } y += low ? 5 : 10; } tex.needsUpdate = true; still = 0; return y; }
   return { g, get eye() { return eye; }, get at() { return at; },
     open(d) { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, room = h - 168; W = Math.round(Math.min(w - 34, 420)); H = Math.round(Math.min(room, 640)); const need = paint(d); if (need + 8 < H) { H = Math.round(need + 8); } K = 250 / W; paint(d); far = h * K / (2 * TAN);
       shell.geometry.dispose(); rim.geometry.dispose(); shell.geometry = plate((W + 20) * K, (H + 20) * K, 12 * K, 9); rim.geometry = plate((W + 8) * K, (H + 8) * K, 6 * K, 0); shell.position.z = -10.6; rim.position.z = .25; glass.position.z = .5; glass.scale.set(W * K, H * K, 1); arm.position.set(0, H * K / 2 + 190, -14);
       eye.set(70, 330, 330); at.copy(eye).addScaledVector(look, far); g.position.copy(at).addScaledVector(UP, (h / 2 - 62 - Math.max(0, (room - 20 - H) / 2) - H / 2) * K); g.lookAt(tmp.copy(g.position).sub(look)); g.visible = true; },
     // which teeth did the finger land on?
-    hit(ray) { const q = ray.intersectObject(glass, false)[0]; if (!q || !map) return null; const mx = (q.uv.x * W - map.ox) / map.k, mz = ((1 - q.uv.y) * H - map.oz) / map.k; let best = null, near = 11; for (const pl of PLACES) for (let s = pl.lo; s <= pl.hi; s += 1) { const a = arch(s), o = pl.side ? 4 : -4, e = Math.hypot(a.x + a.nx * o - mx, a.z + a.nz * o - mz); if (e < near) { near = e; best = pl; } } return best; } }; })();
+    hit(ray) { const q = ray.intersectObject(glass, false)[0]; if (!q || !map) return null; const px = q.uv.x * W, py = (1 - q.uv.y) * H, s = (px - map.ox) / map.k; for (const [up, y0, dn] of map.rows) { const v = (py - y0) * dn; if (Math.abs(v) < 40) return PLACES.find(pl => pl.up === up && s >= pl.lo - 1.2 && s <= pl.hi + 1.2 && !!(pl.side & 1) === v > 0) || null; } return null; } }; })();
 // what the chart says about the patient in the chair
-function chartOf() { const c = caseOf(patient), was = hist[visit - 2], marks = Array(28).fill(0), feel = has('mask') ? [] : [...quiet], notes = []; if (visit < 2) for (const i of c.found || []) marks[14 + i] = 1; else if (was && was.map) [...was.map].forEach((n, i) => { marks[i] = +n; });
-  if (visit < 2) notes.push(['Last cleaning, ' + c.last, c.chart]); else { notes.push(['Last time, six months ago', was && was.arrived !== undefined ? was.arrived + (was.arrived === 1 ? ' lump' : ' lumps') + ' of tartar. You got it ' + was.clean + '% clean.' + (lastTold ? ' You said: ' + TOLD[lastTold] + '.' : '') : 'You were here.']); if (lastTold && was) notes.push(['At home', '\u201c' + SAID[was.did] + '\u201d']); }
+function chartOf() { const c = caseOf(patient), was = hist[visit - 2], marks = Array(56).fill(0), feel = has('mask') ? [] : [...quiet], notes = []; if (visit < 2) for (const i of c.found || []) marks[14 + i] = 1; else if (was && was.map) [...was.map].forEach((n, i) => { marks[i] = +n; });
+  if (visit < 2) notes.push(['Last cleaning, ' + c.last, c.chart]); else { notes.push(['Six months ago', was && was.arrived !== undefined ? was.arrived + (was.arrived === 1 ? ' lump' : ' lumps') + ', cleaned to ' + was.clean + '%.' + (was.g >= ROUGH ? ' It hurt.' : '') : 'You were here.']); if (lastTold) notes.push(['You said', capital(TOLD[lastTold]) + '.']); if (lastTold && was) notes.push(['At home', '\u201c' + SAID[was.did] + '\u201d']); }
   const says = has('mask') ? [] : [...quiet].map((pl, i) => FEEL[(patient + i) % FEEL.length] + '.'); notes.push(['The patient says', says.length ? says.map(l => '\u201c' + l + '\u201d').join(' ') : visit < 2 ? '\u201c' + c.says + '\u201d' : '\u201cNothing hurts and nothing bleeds.\u201d']);
   return { name: c.who, right: visit > 1 ? 'Visit ' + visit : 'First visit', sub: c.age + ' years old', old: visit < 2 ? 'Tartar found' : 'Tartar last time', marks, feel, notes }; }
+// The jaw on the tray is for the start screen. Once somebody is called in they lie in the chair, and everything that lay on the tray is out of the way.
+function lieDown(on) { if (!STOOL || on === inChair) return; inChair = on; lying.matrix.copy(on ? LIE : STAND); lying.updateMatrixWorld(true); jaws[1].visible = on; for (const o of chairSet) o.visible = on; made.base.visible = made.tray.visible = soft.visible = !on; for (const o of TABLE) o.visible = !on; sun.color.setHex(on ? 0xfff6ea : 0xfff3e0); still = 0; }
 function toDesk(time) { unhook(); hissOff(); lessonOver0(); $('toast').classList.remove('on'); const d = chartOf(); DESK.open(d); view = 'desk'; place = null; toolT = 1; swing(time || 1.15); say('deskSays', d.name + ', ' + d.sub + '. ' + d.notes.map(n => n.join(': ')).concat(formLines()).join(' ')); hud(); deaf(500); }
 function toChair(pl) { if (view !== 'desk') return; tone(420, 640, .12, .05); trayT = 0; if (learning() && guided && !seen.size) enter(PLACES[0]); else if (pl) enter(pl); else leave(); swing(1.25); deaf(600); }
 const lessonOver0 = () => { if (seen.size) lessonOver(); };
@@ -827,11 +900,22 @@ function reset() {
   layChips(patient, visit); fog = 0; lessonReset(); $('report').hidden = false; $('advice').hidden = true; $('file').hidden = true; asking = false; bye = false; $('bye').hidden = true; hist[visit - 1] = { arrived: chips.length, z: spread() };
   if (!intro) keep();  // the file is kept, so a patient can be picked up again at the start of the visit they are on. Not while you only look through the waiting room.
   $('home').dataset.sure = ''; swaps = 0; picks = fits = 0; swap = 0; swapTo = '';
-  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = drill ? drill.tool : 'scaler'; roundDone = false; $('round').hidden = true; view = 'over'; spin = 0; lean = LEAN0; place = null; glassIn = inHand = 0; toolT = 1; rig.visible = false; tool.visible = false;
+  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = drill ? drill.tool : 'scaler'; roundDone = false; $('round').hidden = true; view = 'over'; spin = 0; lean = inChair ? .92 : LEAN0; place = null; glassIn = inHand = 0; toolT = 1; rig.visible = false; tool.visible = false;
   $('done').hidden = true; $('clock').classList.remove('low'); say('clock', clockText(tLeft)); hud();
 }
 
-function move(dx, dy) { if (swap || crossed) return;   // an empty hand does nothing
+// Which way does the tip go for a push of the finger? It follows the finger as you see it, whatever angle you look from: along the row where the row runs on the screen, and up
+// the tooth where the tooth points on the screen. In the mirror it follows what you see in the mirror. The answer is counted along the row (s) and towards the biting edge.
+const axis = { sx: 1, sy: 0, cx: 0, cy: -1 }, camR = V(), camU = V();
+function readAxes(pl) { if (!pl) return axis; if (!inChair) { Object.assign(axis, { sx: 1, sy: 0, cx: 0, cy: pl.side ? -1 : 1 }); return axis; }
+  const e = pl.eye; camU.copy(UP).addScaledVector(e, -e.y).normalize(); camR.crossVectors(camU, e);
+  // both directions are read off the tooth under the tip: the way along the row, and the way from the gum to the edge. Taken over a whole tooth, so they do not jump about on every bump
+  const s = clamp(tip.s, pl.lo + 3, pl.hi - 3), y = clamp(tip.y, gumAt(pl.side, s) + 1, topAt(pl.side, s) - 1); bIn.copy(inRoom(pl.side, s + 3, y, 0)).sub(inRoom(pl.side, s - 3, y, 0)).normalize(); bUp.set(0, 0, 0);
+  for (const d of [-2, 0, 2]) bUp.add(inRoom(pl.side, s + d, topAt(pl.side, s + d) - .8, 0)).sub(inRoom(pl.side, s + d, gumAt(pl.side, s + d) + .8, 0)); bUp.normalize(); if (pl.mir) { const N2 = goal.N; bIn.addScaledVector(N2, -2 * bIn.dot(N2)); bUp.addScaledVector(N2, -2 * bUp.dot(N2)); }
+  let sx = bIn.dot(camR), sy = -bIn.dot(camU), cx = bUp.dot(camR), cy = -bUp.dot(camU); const a = Math.hypot(sx, sy) || 1, b = Math.hypot(cx, cy) || 1; return Object.assign(axis, { sx: sx / a, sy: sy / a, cx: cx / b, cy: cy / b }); }
+function toTeeth(dx, dy) { const { sx, sy, cx, cy } = readAxes(place); let det = sx * cy - sy * cx; if (Math.abs(det) < .45) det = .45 * (det < 0 ? -1 : 1); return [(dx * cy - dy * cx) / det, (sx * dy - sy * dx) / det]; }
+function move(dx, dy) { if (view === 'place') moveOn(...toTeeth(dx, dy)); }
+function moveOn(dx, dy) { if (swap || crossed) return;   // an empty hand does nothing
    // a fast swipe is taken in small steps, so the tip never jumps over a piece
   if (view !== 'place' || ended) return;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) * upp / .5)); for (let i = 0; i < n && !ended; i++) step(dx / n, dy / n);
@@ -844,7 +928,7 @@ function step(dx, dy) {
   // outside, the tip follows your finger. Inside you watch the mirror, and there away and toward are swapped: finger toward you takes the tip up the tooth.
   // Near the gum the tip follows the gum line as you move sideways, so a level sweep of the thumb traces the gum over every rise between two teeth.
   const g0 = gumAt(sd, tip.s), y0 = chips.some(c => c.hooked) ? tip.y : tip.y + (gum - g0) * (1 - sm(2, 4.5, tip.y - g0));
-  const raw = y0 + (sd ? -dy : dy) * upp, down = Math.max(0, y0 - raw), was = press;
+  const raw = y0 + dy * upp, down = Math.max(0, y0 - raw), was = press;
   // Pushing on past the biting edge takes the tool over the teeth to their other side, slowly or quickly. Not in a swipe that pulled a lump off, or every strong pull
   // would send you over. Coming back down starts the count again, so rubbing up and down near the edge never adds up.
   { const top = topAt(sd, s1) - .2; if (chips.some(c => c.hooked)) flickOk = false;
@@ -856,11 +940,11 @@ function step(dx, dy) {
   const y1 = clamp(raw, gum - (kind === 'scaler' ? Math.min(TUNE.gumDip, press * .35) : TUNE.gumDip), topAt(sd, s1) - .2), went = Math.hypot(s1 - tip.s, y1 - tip.y);
   tip.s = s1; tip.y = y1;
   const over = st => here().some(c => c.state === st && Math.abs(tip.s - c.s) < c.r * 1.3 && Math.abs(tip.y - c.y) < c.r * 1.3), onGrit = () => crumbs.some(k => k.pl === place && Math.abs(tip.s - k.s) < 1.5 && Math.abs(tip.y - k.y) < 1.5);
-  if (sd === 0 && !did.mirror) { mirrorPath += went; if (mirrorPath > 30) { did.mirror = true; coach(); } }
+  if (place.mir && !did.mirror) { mirrorPath += went; if (mirrorPath > 30) { did.mirror = true; coach(); } }
   // leaning on the gum: the same for the scaler and the probe, only the probe forgives three times as much
-  if (press > 0 && armed) { if (!was) buzz(6); ring.position.copy(onSurface(sd, s1, y1, .15)); ringLife = Math.max(ringLife, .25 + .5 * Math.min(1, press / TUNE.press)); }  // a ring closes in as a warning while you lean on the gum
+  if (press > 0 && armed) { if (!was) buzz(6); ring.position.copy(inRoom(sd, s1, y1, .15)); ringLife = Math.max(ringLife, .25 + .5 * Math.min(1, press / TUNE.press)); }  // a ring closes in as a warning while you lean on the gum
   if (armed && press > TUNE.press) { armed = false; press = 0; const hurt = sore.some(z => z.pl === place && tip.s >= z.a && tip.s <= z.b); const dbl = hurt || has('tender'); nicks++; if (dbl) extra++; { const inflamed = hurt || red.some(z => z.pl === place && z.k > .5 && tip.s >= z.a - .6 && tip.s <= z.b + .6);
-    toast(kind === 'probe' ? (inflamed ? 'Red gum bleeds easily. A light touch is enough.' : 'Gently. The probe only needs a light touch.') : inflamed && !hurt ? 'That was red gum. It bleeds easily.' : hurt ? 'That was sore gum.' : dbl ? 'That was the gum, and it is tender.' : 'That was the gum.', kind === 'probe' || inflamed ? 2200 : dbl ? 1400 : 900); } buzz(30); tone(170, 120, .14, .12); ring.position.copy(onSurface(sd, tip.s, tip.y, .15)); ringLife = 1; { const z = { pl: place, s: tip.s, a: tip.s - (dbl ? 1 : .5), b: tip.s + (dbl ? 1 : .5), k: 1, grow: 0, bead: add(beadGeo, bloodMat) }; z.bead.castShadow = false; z.bead.scale.setScalar(.001); z.bead.position.copy(onSurface(sd, tip.s, gumAt(sd, tip.s) - .45, .2)); nicked.push(z); } paintGum(); hud(); }
+    toast(kind === 'probe' ? (inflamed ? 'Red gum bleeds easily. A light touch is enough.' : 'Gently. The probe only needs a light touch.') : inflamed && !hurt ? 'That was red gum. It bleeds easily.' : hurt ? 'That was sore gum.' : dbl ? 'That was the gum, and it is tender.' : 'That was the gum.', kind === 'probe' || inflamed ? 2200 : dbl ? 1400 : 900); } buzz(30); tone(170, 120, .14, .12); ring.position.copy(inRoom(sd, tip.s, tip.y, .15)); ringLife = 1; { const z = { pl: place, s: tip.s, a: tip.s - (dbl ? 1 : .5), b: tip.s + (dbl ? 1 : .5), k: 1, grow: 0, bead: add(beadGeo, bloodMat, jaws[place.up]) }; z.bead.castShadow = false; z.bead.scale.setScalar(.001); z.bead.position.copy(onSurface(sd, tip.s, gumAt(sd, tip.s) - .45, .2)); nicked.push(z); } paintGum(); hud(); }
   else if (!armed && y1 > gum + .5) armed = true;
   if (kind === 'probe') {
     for (const c of here()) if (c.state === 0 && Math.abs(tip.s - c.s) < c.r + TUNE.reach && Math.abs(tip.y - c.y) < c.r + TUNE.reach) {
@@ -881,105 +965,99 @@ function step(dx, dy) {
       if (k >= 1 && c.layers > 1) { c.layers--; c.hooked = false; c.mesh.material = dye; c.mesh.position.copy(c.home); grow(c); c.pop = .7; scrape(); buzz(14); did.scrape = true; const a = arch(c.s);
         if (!drill) for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6);
           bit(place, cs, cy, c.r); }
-        if (!did.thick) { did.thick = true; toast('Only the top came off. What is left of it?', 2200); } hud(); }
-      else if (k >= 1) { c.state = drill ? 3 : 2; c.hooked = false; c.mesh.material = grit; if (!drill) { film(c, 1); c.stain.visible = true; } const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
+        if (!did.thick) { did.thick = true; toast('Only the top came off.', 2200); } hud(); }
+      else if (k >= 1) { c.state = drill ? 3 : 2; c.hooked = false; c.mesh.material = grit; if (!drill) { film(c, 1); c.stain.visible = true; } const a = arch(c.s, place.up), out = sd & 1 ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
         if (!drill) for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6); bit(place, cs, cy, c.r); }
-        if (sd === 0 && !drill) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty. What would clear it?', 2200); } }
+        if (place.mir && !drill) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty.', 2200); } }
         hud(); } }
     if (!held && went > 0) { const on = here().find(c => c.state === 1 && Math.abs(tip.s - c.s) < c.r * 1.15 && Math.abs(tip.y - c.y) < c.r * 1.05); if (on) worked = true; if (on && !(on.shake > 0)) { on.shake = .32; tone(430, 350, .03, .06); } }
     if (!held && !over(1)) { if (over(2)) wrongTool('polisher', went); else if (onGrit()) wrongTool('spray', went); }
   } else if (kind === 'spray') {
-    if (sd === 0 && fog > 0) fog = Math.max(0, fog - went * .035); let any = false;
+    if (place.mir && fog > 0) fog = Math.max(0, fog - went * .035); let any = false;
     for (const z of nicked) if (z.bead && !z.wash && z.pl === place && Math.abs(tip.s - z.s) < 2.4 && tip.y < gumAt(sd, z.s) + 3.2) z.wash = true;
     for (let i = crumbs.length - 1; i >= 0; i--) { const k = crumbs[i]; if (k.pl !== place || Math.abs(tip.s - k.s) > 2.4 || Math.abs(tip.y - k.y) > 2.4) continue;
-      crumbs.splice(i, 1); const a = arch(k.s), out = sd ? 1 : -1; k.vel = V(out * a.nx * 5, -6, out * a.nz * 5); k.life = 1; washed.push(k); did.rinse = true; any = true; }
+      crumbs.splice(i, 1); const a = arch(k.s, place.up), out = sd & 1 ? 1 : -1; k.vel = V(out * a.nx * 5, -6, out * a.nz * 5); k.life = 1; washed.push(k); did.rinse = true; any = true; }
     if (any) { worked = true; buzz(6); hud(); }
     else if (over(1)) wrongTool('scaler', went); else if (over(2) && !onGrit()) wrongTool('polisher', went);
   } else {
     if (over(1)) wrongTool('scaler', went); else if (onGrit() && !over(2)) wrongTool('spray', went);
     for (const c of here()) if (c.state === 2 && Math.abs(tip.s - c.s) < c.r * 1.5 && Math.abs(tip.y - c.y) < Math.max(1.9, c.r * 1.3)) {
       worked = true; c.rub += went; const k = c.rub / (TUNE.rub * (has('stain') ? 2 : 1)), f = 1 - .65 * Math.min(1, k); if (c.filmAt - f > .05) film(c, f);
-      if (k >= 1) { c.state = 3; c.stain.visible = false; glint(onSurface(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
+      if (k >= 1) { c.state = 3; c.stain.visible = false; glint(inRoom(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
   }
 }
-function closeUp() { unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing(); }
+function closeUp() { unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = inChair ? .98 : LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing(); }
 // the end of a practice round: what you did, and what the next round asks for. No points: a skill has four steps, and you can only go up.
 function endRound() {
-  if (!drill || ended || intro || !roundDone) return; const p = patient, sk = { ...skillOf(p) }, sec = booked - tLeft, steady = nicks <= 1, n = chips.length; closeUp(); delete kept[p]; kept.open = 0; writeKept();
+  if (!drill || ended || intro || !roundDone) return; const p = patient, sk = { ...skillOf(p) }, sec = booked - tLeft, steady = nicks <= (drill.strict ? 0 : 1), n = chips.length; closeUp(); delete kept[p]; kept.open = 0; writeKept();
   const was = sk.lv; sk.n++; if (steady) sk.lv = Math.min(3, sk.lv + 1); skills[p] = sk; try { localStorage.setItem('mirrorhand.skills', JSON.stringify(skills)); } catch (e) {} throwLuck(p);
-  say('roundHead', drill.deep ? 'You found all ' + n + '.' : 'All ' + n + ' are off.');
-  say('roundSum', (nicks === 0 ? 'You never touched the gum.' : nicks === 1 ? 'You touched the gum once.' : 'You touched the gum ' + nicks + ' times.') + ' It took ' + (sec < 90 ? Math.max(1, Math.round(sec)) + (Math.round(sec) < 2 ? ' second.' : ' seconds.') : clockText(sec) + ' minutes.'));
+  say('roundHead', drill.deep ? 'You found all ' + n + '.' : drill.start ? 'All ' + n + ' are smooth.' : 'All ' + n + ' are off.');
+  say('roundSum', (nicks === 0 ? 'Gum untouched' : nicks === 1 ? 'One touch of the gum' : nicks + ' touches of the gum') + ', ' + clockText(sec) + '.');
   say('roundNext', steady ? sk.lv > was ? drill.grow[sk.lv] : 'Your hand is still sure.' : drill.tip);
-  $('report').hidden = true; $('round').hidden = false; tone(520, 780, .25, .25); hud(); cardTimer = setTimeout(() => { $('done').hidden = false; if (steady && !CALMER.matches) spinAt += 2 * Math.PI; }, 900);
+  $('report').hidden = true; $('round').hidden = false; tone(520, 780, .25, .25); hud(); cardTimer = setTimeout(() => { $('done').hidden = false; if (steady && !CALMER.matches && !inChair) spinAt += 2 * Math.PI; }, 900);
 }
 // did it help, what you told them last time? Counted in the place the advice was about, when they came in then and when they came in now
 const DOING = { gaps: 'Cleaning between the teeth', front: 'Brushing behind the front teeth', back: 'Brushing the back teeth' };
 function answer() { const was = hist[visit - 2], now = hist[visit - 1]; if (!was || !was.told || !was.z || !now.z) return ''; const k = was.told, a = was.z[k], b = now.z[k];
-  if (!was.did) return 'Your advice was forgotten, so it could not help' + (visit < VISITS ? ' yet. What if you said it once more?' : '.');
-  const top = k !== weak && now.z[weak] > Math.max(...LEANS.filter(q => q !== weak).map(q => now.z[q])) ? ' Most of what came back sat ' + SPOT[weak] + '.' : '';
-  if (k !== weak && a < 3) return 'There was hardly any tartar ' + SPOT[k] + ' before, so your advice could not change much.' + top;   // good advice for another mouth
+  if (!was.did) return 'Your advice was forgotten' + (visit < VISITS ? '. Say it once more?' : '.');
+  const top = k !== weak && now.z[weak] > Math.max(...LEANS.filter(q => q !== weak).map(q => now.z[q])) ? ' Most of it sat ' + SPOT[weak] + '.' : '';
+  if (k !== weak && a < 3) return 'There was hardly any tartar ' + SPOT[k] + '.' + top;   // good advice for another mouth
   return (b < a ? DOING[k] + ' helped: ' + (b ? b + (b === 1 ? ' lump' : ' lumps') : 'nothing') + ' there today, ' + a + ' last time.' : b < 3 ? DOING[k] + ' keeps working: ' + (b ? 'only ' + b + (b === 1 ? ' lump' : ' lumps') : 'nothing') + ' there today.' : DOING[k] + ' changed little this time.') + top; }
+function cardOf() { const hid = chips.filter(c => c.deep), seen1 = chips.filter(c => c.state >= 1), a = seen1.filter(c => !c.pl.mir), b = seen1.filter(c => c.pl.mir), off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, t = nicks + extra, unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length;
+  const part = (n, of) => [of ? Math.round(100 * n / of) : null, of ? n + ' of ' + of : '']; return { find: part(hid.filter(c => c.state >= 1).length, hid.length), take: part(a.filter(c => c.state >= 2).length, a.length), mirror: part(b.filter(c => c.state >= 2).length, b.length), soft: [Math.max(0, 100 - 15 * t), nicks === 0 ? 'no touch' : nicks === 1 ? '1 touch' : nicks + ' touches'], shine: off ? [Math.max(0, Math.round(100 * pol / off) - 8 * unr), pol + ' of ' + off] : [null, ''], unr }; }
+const WORDS = v => v >= 90 ? 'Sure' : v >= 70 ? 'Steady' : v >= 40 ? 'Getting there' : 'Needs work';
+// one line of the card: the skill, what was counted, and a bar. The thin mark on the bar is where you stood before.
+const row = (name, text, v, was, low) => '<span class="sk' + (low ? ' low' : '') + '"><b>' + name + '</b><i>' + text + '</i><u><s style="width:' + (v || 0) + '%"></s>' + (was == null ? '' : '<em style="left:' + was + '%"></em>') + '</u></span>';
+// how somebody stands in a skill: the average of their last four visits that had it, and of the four before
+function standing(k) { const i = SKILLS.findIndex(q => q[0] === k), all = visits.map(v => v.sk && v.sk[i]).filter(v => v != null), avg = a => a.length ? Math.round(a.reduce((x, v) => x + v, 0) / a.length) : null; return [avg(all.slice(-4)), avg(all.slice(-8, -4))]; }
 function end(timeUp, again) {   // again: this visit was already over when the page was closed, so it is shown once more and not counted twice
   if (ended) return; outOfTime = !!timeUp; clockWaits = false; closeUp();
   const total = chips.length, off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, hid = chips.filter(c => c.state === 0).length, stuck = chips.filter(c => c.state === 1).length;
   for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = dyeHot; grow(c, 1.3); c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
   const unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length, clean = Math.max(0, Math.round(100 * (pol + .75 * (off - pol)) / Math.max(1, total)) - TUNE.nickCost * (nicks + extra) - 2 * unr), before = last;
-  const used = Math.round(booked - Math.max(0, tLeft)); hist[visit - 1].clean = clean; { const m = Array(28).fill(0); for (const c of chips) { let i = 0; teeth.forEach((q, k) => { if (Math.abs(q.s - c.s) < Math.abs(teeth[i].s - c.s)) i = k; }); m[i + (c.pl.side ? 0 : 14)]++; } hist[visit - 1].map = m.map(n => Math.min(9, n)).join(''); } if (!calm) hist[visit - 1].sec = used;
+  const card = cardOf(), prior = SKILLS.map(q => standing(q[0])[0]), used = Math.round(booked - Math.max(0, tLeft)); hist[visit - 1].clean = clean; hist[visit - 1].g = nicks + extra; { const m = Array(STOOL ? 56 : 28).fill(0); for (const c of chips) { const row = c.pl.up ? window.JAW_UP.teeth : teeth; let i = 0; row.forEach((q, k) => { if (Math.abs(q.s - c.s) < Math.abs(row[i].s - c.s)) i = k; }); m[i + (c.pl.side & 1 ? 0 : 14) + 28 * c.pl.up]++; } hist[visit - 1].map = m.map(n => Math.min(9, n)).join(''); } if (!calm) hist[visit - 1].sec = used;
   if (!again) log.push({ c: clean }); log = log.slice(-6); try { localStorage.setItem('mirrorhand.log', JSON.stringify(log)); } catch (e) {}
   { const z = [0, 0, 0, 0]; for (const c of chips) if (c.state < 2) z[['gaps', 'front', 'back'].indexOf(zoneOf(c.pl, c.s)) & 3]++;   // where what stayed on sat: between the teeth, behind the front teeth, on the back teeth, elsewhere
-    if (!again) visits.push({ p: patient, v: visit, c: clean, s: calm ? null : used, b: booked, up: timeUp ? 1 : 0, g: nicks + extra, sw: swaps, o: guided ? 0 : 1, pk: picks, ft: fits, z, t: Date.now() }); visits = visits.slice(-240); try { localStorage.setItem('mirrorhand.book', JSON.stringify(visits)); } catch (e) {} }
+    if (!again) visits.push({ p: patient, v: visit, c: clean, s: calm ? null : used, b: booked, up: timeUp ? 1 : 0, g: nicks + extra, sw: swaps, o: guided ? 0 : 1, sk: SKILLS.map(q => card[q[0]][0]), pk: picks, ft: fits, z, t: Date.now() }); visits = visits.slice(-240); try { localStorage.setItem('mirrorhand.book', JSON.stringify(visits)); } catch (e) {} }
   { const keep = c => ({ p: PLACES.indexOf(c.pl), s: c.s, y: c.y, r: c.r }); last = { clean, left: chips.filter(c => c.state < 2).map(keep), rough: chips.filter(c => c.state === 2).map(keep) }; }  // what the mouth will look like in six months starts here
   let best = null; try { best = JSON.parse(localStorage.getItem('mirrorhand.clean')); } catch (e) {}
   const better = !best || clean > best.clean; if (better) { try { localStorage.setItem('mirrorhand.clean', JSON.stringify({ clean })); } catch (e) {} }
   const shines = clean >= 90 && !hid && !stuck; say('verdict', timeUp ? 'Time is up.' : clean >= 90 && !hid && !stuck ? 'Clean mouth.' : clean >= 60 ? 'Mostly clean.' : 'Not clean yet.');
-  say('result', 'Clean ' + clean + '%' + (calm ? '. ' : timeUp ? '. The booked ' + clockText(booked) + ' ran out. ' : ', in ' + clockText(used) + ' of the ' + clockText(booked) + ' booked. ') + off + ' of ' + total + ' lumps off, ' + pol + ' polished. ' + (nicks === 0 ? 'You never touched the gum.' : nicks === 1 ? 'You touched the gum once.' : 'You touched the gum ' + nicks + ' times.') + (!guided && picks > 1 ? ' You picked every tool yourself, and ' + (fits === picks ? 'all ' + picks : fits + ' of ' + picks) + ' had something to do.' : swaps > 1 ? ' You changed tools ' + swaps + ' times.' : ''));
-  say('missed', (hid ? (hid === 1 ? 'One lump you never found.' : hid + ' lumps you never found.') + ' ' : '') + (stuck ? (stuck === 1 ? 'One lump you found and left on.' : stuck + ' lumps you found and left on.') + ' ' : '') + (hid + stuck === 1 ? 'It shows dark now. ' : hid + stuck ? 'They show dark now. ' : '') + (unr === 1 ? 'One place not rinsed.' : unr ? unr + ' places not rinsed.' : ''));
+  say('result', clean + '% clean' + (calm ? '' : timeUp ? '' : ' in ' + clockText(used)) + (hid + stuck ? '. ' + (hid + stuck) + (hid + stuck === 1 ? ' piece' : ' pieces') + ' left.' : '.'));
+  // the weakest of the five gets the one piece of advice on this page
+  const had = SKILLS.filter(q => card[q[0]][0] !== null), worst = had.slice().sort((a, b) => card[a[0]][0] - card[b[0]][0])[0], weakest = worst && card[worst[0]][0] < 90 ? worst[0] : '';
+  $('card').innerHTML = had.map(q => row(q[1], card[q[0]][1], card[q[0]][0], again ? null : prior[SKILLS.indexOf(q)], q[0] === weakest)).join('');
   let eased = 0, stay = 0;
   // where the tartar next to swollen gum came off, the swelling fades on the result; where it is still on, it stays
   for (const z of sore) { if (chips.some(c => c.pl === z.pl && c.state < 2 && c.s >= z.a && c.s <= z.b)) stay++; else { eased++; z.calm = true; } }
   fadeWait = 1.6;
-  const gumLine = eased && !stay ? ' The gum can settle now that the tartar is off.' : eased ? ' The gum can settle where the tartar is off. It stays sore in ' + (stay === 1 ? 'one place' : stay + ' places') + '.' : stay ? ' The gum stays sore where tartar is still on.' : '';
-  say('best', visit > 1 && before ? (answer() || 'Six months ago you got ' + before.clean + '%.') + gumLine : ''); $('best').className = visit > 1 && /^Your advice was|^There was hardly|changed little/.test($('best').textContent) ? 'flat' : '';   // green only for good news
-  say('truth', '');
-  { const some = k => k === 1 ? 'One lump' : k + ' lumps', touched = nicks + extra, quietMiss = chips.some(c => c.state === 0 && quiet.has(c.pl)), rough = off - pol;
-    const tight = has('crowd') && chips.some(c => c.state < 2 && zoneOf(c.pl, c.s) === 'gaps' && PLACES.indexOf(c.pl) < 2);
-    say('learn', tight && !timeUp ? 'Some of what is left sits where the front teeth overlap. A brush slides over the top there and never gets in between, and the scaler has to follow the turned tooth as well.'
-      : timeUp && hid + stuck ? 'Time ran out with ' + some(hid + stuck).toLowerCase() + ' still on. The numbers on the whole mouth show where the most work is. Start there, and leave the easy places for the end.'
-      : stuck > 2 * hid && stuck > 3 ? some(stuck) + ' you could see stayed on. The numbers on the whole mouth count what is left in each place: a look at them before you finish shows where to go back.'
-      : hid && has('mask') ? 'This gum never turns red, so nothing points at what hides under it. Here the probe has to run lightly along the whole gum edge.'
-      : hid && quietMiss ? 'The gum looked fine where ' + some(hid).toLowerCase() + ' stayed hidden. The patient\u2019s form named the place: what a patient feels counts as much as what you see.'
-      : hid ? 'Red gum means something sits under its edge. ' + some(hid) + ' stayed there. Run the probe lightly along the gum wherever it is red.'
-      : touched >= 2 ? 'The gum took ' + nicks + (nicks === 1 ? ' touch' : ' touches') + '. Set the scaler just under the lump and pull up, away from the gum. Pushing down is what hurts.'
-      : stuck ? some(stuck) + ' you could see stayed on. Before you finish, look at the numbers on the whole mouth: each counts what is left in that place.'
-      : rough ? some(rough) + (rough === 1 ? ' was' : ' were') + ' scaled but not polished. A scaled spot is rough, and in this game tartar comes back first where the tooth is rough.'
-      : unr ? 'Crumbs stayed in ' + (unr === 1 ? 'one place' : unr + ' places') + '. Rinse right after scaling, then you see what is really left.'
-      : touched ? 'One touch of the gum. Come at the lump from the side of the tooth, and pull up.'
-      : !guided && picks - fits >= 3 ? (picks - fits) + ' times you picked up a tool that had nothing to do there. Look first, then reach: red gum is for the probe, tartar for the scaler, loose bits for the spray, a stain for the polisher.'
-      : swaps > 7 * seen.size + 4 ? 'You changed tools ' + swaps + ' times, which is about ' + clockText(swaps * TUNE.swap) + ' with an empty hand. One job on a whole group of teeth before you change saves most of that: scale it all, rinse, then polish.'
-      : visit < VISITS && has('crowd') ? 'Nothing left on, and the gum untouched. Look at the front teeth once more: where they overlap, a brush slides over the top. What gets in between?'
-      : visit < VISITS && patient !== DAY ? 'Nothing left on, and the gum untouched. What you tell the patient now decides how this mouth looks in six months.' : 'Nothing left on, and the gum untouched.');
-    $('trend').innerHTML = log.length > 1 ? '<span>Your last visits, % clean</span>' + log.map(o => '<i style="height:' + Math.max(3, Math.round(o.c * .42)) + 'px"><b>' + o.c + '</b></i>').join('') : ''; }
-  if (patient === DAY) { const was = days[today.day], top = Math.max(clean, was === undefined ? 0 : was); if (was !== undefined && !again) say('best', 'Your best on this mouth today is ' + top + '%.');
+  const gumLine = eased && !stay ? ' The sore gum can heal now.' : stay ? ' The gum stays sore where tartar is still on.' : '';
+  say('best', visit > 1 && before ? (answer() || 'Last time: ' + before.clean + '%.') + gumLine : ''); $('best').className = visit > 1 && /forgot|hardly|little/.test($('best').textContent) ? 'flat' : '';   // green only for good news
+  say('learn', weakest === 'find' ? 'Walk the probe along the gum edge, red or not.' : weakest === 'take' ? 'Before you finish, check the numbers on the whole mouth.' : weakest === 'mirror' ? 'Keep your eyes on the mirror, not on the tool.'
+    : weakest === 'soft' ? 'Get under the piece, then pull away from the gum.' : weakest === 'shine' ? card.unr ? 'Rinse right after scaling, then polish what is rough.' : 'Polish every scaled spot. Tartar comes back where it is rough.' : hid + stuck ? 'Before you finish, check the numbers on the whole mouth.' : 'Nothing to add. That was a good cleaning.');
+  if (patient === DAY) { const was = days[today.day], top = Math.max(clean, was === undefined ? 0 : was); if (was !== undefined && !again) say('best', 'Best today: ' + top + '%.');
     if (!again) { days[today.day] = top; for (const d of Object.keys(days).sort().slice(0, -60)) delete days[d]; try { localStorage.setItem('mirrorhand.days', JSON.stringify(days)); } catch (e) {} } }
   say('again', patient === DAY ? 'Back to the patients' : visit < VISITS ? 'Give advice' : 'Patient file');
-  tone(520, 780, .25, .25); hud(); saveNow(); cardTimer = setTimeout(() => { $('done').hidden = false; if (shines && !CALMER.matches) spinAt += 2 * Math.PI; }, again ? 150 : 1300);   // a clean mouth turns round once, so you see all of what you did
+  tone(520, 780, .25, .25); hud(); saveNow(); cardTimer = setTimeout(() => { $('done').hidden = false; if (shines && !CALMER.matches && !inChair) spinAt += 2 * Math.PI; }, again ? 150 : 1300);   // a clean mouth turns round once, so you see all of what you did
 }
 
 // ---- the six markers on the whole-mouth view
-const marks = PLACES.map((pl, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mark'; b.addEventListener('click', () => { wake(); enter(pl); }); $('marks').appendChild(b);
-  const a = arch(pl.mid), k = pl.side ? 15 : -14; b.anchor = V(a.x + a.nx * k, 6, a.z + a.nz * k); return b; });  // set a little off the teeth, so they don't cover the tartar
+// On the stool a marker stands for a group of teeth from both sides, only the lower front teeth have one for each: twelve would cover the mouth.
+const GROUPS = STOOL ? [[0], [1], [2, 3], [4, 5], [6, 7], [8, 9], [10, 11]] : PLACES.map((pl, i) => [i]);
+const marks = GROUPS.map(own => { const all = own.map(i => PLACES[i]), pl = all[0], b = document.createElement('button'); b.type = 'button'; b.className = 'mark'; b.all = all; b.addEventListener('click', () => { wake(); enter(all.find(q => !cleanAt(q)) || pl); }); $('marks').appendChild(b);
+  const a = arch(pl.mid, pl.up), k = STOOL ? own.length > 1 ? pl.part ? 0 : 3 : pl.side ? 7 : -9 : pl.side ? 15 : -14; b.anchor = V(a.x + a.nx * k, STOOL ? 9 : 6, a.z + a.nz * k); return b; });  // set a little off the teeth, so they don't cover the tartar
 
 // ---- finger
 const finger = $('finger'); let pid = null, lx = 0, ly = 0, sx = 0, sy = 0, strayed = false;
 // A quick flick takes you to the other side from wherever the tool is: away from you when you look from outside, towards you when you look into the mirror. It is read when the
 // finger leaves the glass. A swipe that did some work (pulled, rubbed, rinsed, found something or ran into a lump) is not a flick, however quick it was.
 let trail = [], worked = false; const mark = e => { const now = performance.now(); trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 120) trail.shift(); };
-function flung() { if (worked || crossed || !mayGo() || chips.some(c => c.hooked)) return false; const now = performance.now(), a = trail.find(q => now - q[0] < 120); if (!a) return false; const way = place.side ? -1 : 1, dy = (ly - a[2]) * way, dx = Math.abs(lx - a[1]);
-  return dy > 42 && dy > 1.5 * dx && (ly - sy) * way > (kind === 'scaler' ? 76 : 56); }
+function flung() { if (worked || crossed || slid || !mayGo() || chips.some(c => c.hooked)) return false; const now = performance.now(), a = trail.find(q => now - q[0] < 120); if (!a) return false; const [dx, dy] = toTeeth(lx - a[1], ly - a[2]);
+  return dy > 42 && dy > 1.5 * Math.abs(dx) && toTeeth(lx - sx, ly - sy)[1] > (kind === 'scaler' ? 76 : 56); }
 const showFinger = e => { finger.hidden = false; finger.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; };
-addEventListener('pointerdown', e => { const arrow = e.target.closest('.go'); if (!arrow && e.target.closest('button, input, textarea, a') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; strayed = false; past = 0; flickOk = true; crossed = false; worked = false; trail = []; mark(e); wake(); $('ghost').dataset.show = ''; if (arrow) return; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
+addEventListener('pointerdown', e => { const arrow = e.target.closest('.go'); if (!arrow && e.target.closest('button, input, textarea, a') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; strayed = false; past = 0; flickOk = true; crossed = slid = false; worked = false; trail = []; mark(e); wake(); $('ghost').dataset.show = ''; if (arrow) return; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; mark(e); if (Math.hypot(lx - sx, ly - sy) > 14) strayed = true;   // a finger that went out and came back was a swipe, not a tap
-  if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1 && view === 'over') { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
+  if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1 && view === 'over') { spin -= dx * .008; if (inChair) spin = clamp(spin, -1.3, 1.3); lean = clamp(lean + dy * .005, inChair ? .7 : .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
 const lift = e => { if (e.pointerId === pid) { if (e.type === 'pointerup' && view === 'place' && !ended && flung()) goOver(); pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; }
   if (view === 'desk' && tk >= 1 && e.type === 'pointerup' && !strayed && performance.now() > deafTill) deskTap(e);
   else if (intro && e.type === 'pointerup' && !strayed && performance.now() > deafTill && !e.target.closest('#progress, #practice, #send, #ask, button') && onMouth(e)) callIn();
@@ -991,45 +1069,46 @@ $('back').addEventListener('click', leave);
 $('toDesk').addEventListener('click', () => { wake(); tone(520, 640, .07, .07); toDesk(); }); $('toChair').addEventListener('click', () => { wake(); toChair(); });
 const deskTap = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); const pl = DESK.hit(finger3); if (pl) toChair(pl); };   // a tap on teeth in the chart takes you to them
 for (const [id, dir] of [['goL', -1], ['goR', 1]]) $(id).addEventListener('click', e => { if (strayed && e.detail || !mayGo()) return; wake(); goAlong(dir); });
-$('across').addEventListener('click', () => { wake(); goOver(); });
+$('jaw').addEventListener('click', () => { wake(); goJaw(); }); $('across').addEventListener('click', () => { wake(); goOver(); });
 $('finish').addEventListener('click', () => { wake(); const n = PLACES.filter(pl => open(pl) || crumbs.some(k => k.pl === pl)).length;
   if (!n) return end(false); ask('Finish this visit?', 'You can still see something to do in ' + (n === 1 ? 'one place' : n + ' places') + '. Once it is finished, ' + firstOf(patient) + ' goes home.', 'Keep cleaning', 'Finish visit', () => end(false)); });
 // After a visit the card turns into the advice choice, and the mouth shows once more where all the tartar sat at the start.
 // After the third visit it turns into the patient file: how the mouth changed, what you said each time, and what this patient was like.
 const HEALTHY = .33;   // a mouth is healthy when no more than a third of the tartar is back at the third visit. Three careful visits with the right advice end at .11 to .30, whatever mouth was thrown; and the weak spot has to be helped too: with two pieces of advice that miss it, tartar keeps coming back there
-const SAID = ['To be honest, I forgot.', 'I did it on some days.', 'I did what you said, every day.'], DID = ['They forgot.', 'They did it on some days.', 'They did it every day.'];
-const LISTEN = ['This patient forgets the first time, and does half when told twice.', 'This patient does half of what you say, and all of it when told twice.', 'This patient does what you say.'];
+const SAID = ['I forgot.', 'I did it on some days.', 'I did it every day.'], DID = ['They forgot.', 'They did it on some days.', 'They did it every day.'];
 $('again').addEventListener('click', () => { wake(); if (patient === DAY) { home(); dropKept(DAY); return startScreen(); } $('report').hidden = true;
   if (visit >= VISITS) { const a = hist[0].arrived, z = hist[VISITS - 1].arrived, undone = hist[VISITS - 1].clean < 80;   // a mouth only counts as healthy if you also finished the last cleaning
-    const rank0 = rankOf(healthy())[1], spot = care[weak] > 0, outcome = z <= a * HEALTHY && !undone && spot ? 2 : z < a * .6 ? 1 : 0;
+    const spot = care[weak] > 0, outcome = z <= a * HEALTHY && !undone && spot ? 2 : z < a * .6 ? 1 : 0;
     say('fileHead', outcome === 2 ? 'A healthy mouth.' : outcome ? 'Better, but not there yet.' : 'No better than before.');
-    say('fileSum', nameOf(patient) + ' came in with ' + a + ' lumps of tartar. At the last visit there were ' + z + '.' + (undone && z <= a * HEALTHY ? ' You left that last cleaning unfinished.' : z <= a * HEALTHY && !spot ? ' It keeps coming back in one place, ' + SPOT[weak] + '.' : ''));
-    $('fileVisits').innerHTML = hist.map((h, i) => '<li>Visit ' + (i + 1) + ': clean ' + h.clean + '%' + (h.sec ? ' in ' + clockText(h.sec) : '') + '.' + (h.told ? ' You said: ' + TOLD[h.told] + '. ' + DID[h.did] : '') + '</li>').join('');
-    say('fileTruth', (z <= a * HEALTHY && !undone && !spot ? '' : 'The weak spot was ' + SPOT[weak] + '. ') + LISTEN[listens]);
+    say('fileSum', 'Tartar on arrival: ' + hist.map(h => h.arrived).join(', then ') + '.' + (undone && z <= a * HEALTHY ? ' The last cleaning was left unfinished.' : !spot ? ' It keeps coming back ' + SPOT[weak] + '.' : ''));
     record[patient - 1] = Math.max(seenThrough(record[patient - 1]) ? record[patient - 1] : 0, outcome); for (let i = 0; i < record.length; i++) if (record[i] === undefined) record[i] = null;
     dropKept(patient); keep(); files[patient] = { closed: true, left: last.left, a, z }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); } catch (e) {}
-    const h = healthy(), rank = rankOf(h)[1]; say('fileNext', 'Healthy mouths so far: ' + h + ' of ' + CASES.length + '.' + (rank !== rank0 && h > 1 ? ' Your standing in the practice: \u201c' + rank + '\u201d.' : ''));
+    const h = healthy(); say('fileNext', h + ' of ' + CASES.length + ' mouths healthy.');
     say('next', !dayOn ? 'Back to the patients' : waiting(dayOn).length ? 'Next patient: ' + firstOf(nextUp()) : dayOn === DAYS ? 'End the last day' : 'End the day');
     $('file').hidden = false; return; }
-  $('advice').hidden = false; asking = true; say('lastTold', lastTold ? 'Last time you said: ' + TOLD[lastTold] + '.' : ''); hud();
+  $('advice').hidden = false; asking = true; say('lastTold', lastTold ? 'Last time: ' + TOLD[lastTold] + '.' : ''); hud();
   for (const c of chips) { c.mesh.visible = true; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); c.mesh.quaternion.copy(c.quat); grow(c, 1.1); c.pop = 0; } });
 // told once, a patient does as well as they listen; told the same thing again, one step better. What they have learned, they keep.
-function advise(key) { if (bye || visit >= VISITS) return; wake(); told[key]++; care[key] = Math.min(2, listens + told[key] - 1); hist[visit - 1].told = key; hist[visit - 1].did = care[key]; lastTold = key; visit++; dropKept(patient); keep(); asking = false; $('advice').hidden = true;
-  if (dayOn && !waiting(dayOn).length) return dayEnd(); const n = nextUp();
-  goHome(nameOf(patient), firstOf(patient) + ' goes home.', 'You said: ' + TOLD[key] + '. In six months you see whether it helped.', [], '', 'Everything is saved, so you can stop here whenever you like.', dayOn ? 'Next patient: ' + firstOf(n) : 'Back to the patients'); }
+// And they remember the chair: after a visit without a touch of the gum they try harder at home, after a rough one they do less. This is a rule of the game, not a finding.
+const trust = () => { const g = hist.map(h => h.g).filter(g => g != null); return g.length ? g[g.length - 1] >= ROUGH ? -1 : g[g.length - 1] === 0 ? 1 : 0 : 0; };
+function advise(key) { if (bye || visit >= VISITS) return; wake(); told[key]++; const tr = trust(); care[key] = Math.max(0, Math.min(2, listens + told[key] - 1 + tr)); hist[visit - 1].told = key; hist[visit - 1].did = care[key]; lastTold = key; visit++; dropKept(patient); keep(); asking = false; $('advice').hidden = true;
+  if (dayOn && !waiting(dayOn).length) return dayEnd(trustLine(tr)); const n = nextUp();
+  goHome(nameOf(patient), firstOf(patient) + ' goes home.', 'You said: ' + TOLD[key] + '.', [], trustLine(tr), 'Saved. You can stop here.', dayOn ? 'Next patient: ' + firstOf(n) : 'Back to the patients'); }
 // The page after a visit. The mouth lies there as you left it, and the page says what happens next and that nothing is lost if you stop.
+const trustLine = tr => tr > 0 ? 'Nothing hurt today, so ' + firstOf(patient) + ' will try harder at home.' : tr < 0 ? 'It hurt today, so ' + firstOf(patient) + ' may not listen.' : '';
 let byeWhere = ''; function goHome(where, head, sum, rows, next, stop, go, soft) { bye = true; byeWhere = where; showLeft(last && last.left || []); say('byeHead', head); say('byeSum', sum); $('byeList').textContent = ''; for (const r of rows) { const li = document.createElement('li'), b = document.createElement('b'); b.textContent = r[0]; li.append(b, ' ' + r[1]); $('byeList').appendChild(li); }
   say('byeNext', next); say('byeStop', stop); say('byeGo', go); $('byeGo').className = soft ? 'soft' : ''; $('file').hidden = true; $('bye').hidden = false; document.querySelector('#done .card').scrollTop = 0; hud(); introFit(); swing(.7); }
-const ENDED = ['a mouth that is no better.', 'a better mouth, but not a healthy one yet.', 'a healthy mouth.'], firsts = a => list(a.map(firstOf));
+const ENDED = ['no better', 'better, not healthy', 'healthy'], firsts = a => list(a.map(firstOf));
+// one thing from the day to try at your own sink: ordinary home care, as dental associations describe it
+const TONIGHT = ['Try tonight: tilt the brush towards your gum edge.', 'Try tonight: clean between two teeth you usually skip.', 'Try tonight: turn the brush upright behind your lower front teeth.', 'Try tonight: brush for two full minutes.', 'Try tonight: reach right behind your last back teeth.'];
 function onward() { if (dayOn && !waiting(dayOn).length) dayEnd(); else home(); }
-function dayEnd() { const d = dayOn, h = healthy(); if (d === DAYS || over()) return theEnd();
-  const rows = dueOn(d).map(p => { const f = files[p], v = d - p + 1; if (v === VISITS) return [nameOf(p), 'has been in three times and leaves with ' + ENDED[record[p - 1] || 0]]; const H = f && f.hist || [], now = H[v - 1], was = H[v - 2]; if (!now) return null;
-    return [nameOf(p), v === 1 ? 'was here for the first time and went home ' + now.clean + '% clean.' : 'came back with ' + now.arrived + (now.arrived === 1 ? ' lump' : ' lumps') + (was ? now.arrived === was.arrived ? ', as many as last time.' : ' instead of ' + was.arrived + '.' : '.')]; }).filter(Boolean);
-  const due = waiting(d + 1), back = due.filter(p => seenBy(p)), fresh = due.filter(p => !seenBy(p));
-  goHome('Day ' + d + ' of ' + DAYS, 'That was day ' + d + '.', '', rows, 'The next day is six months later. ' + [back.length ? firsts(back) + (back.length > 1 ? ' come' : ' comes') + ' back' : '', fresh.length ? list(fresh.map(nameOf)) + ' comes for the first time' : ''].filter(Boolean).join(', and ') + '.', 'Everything is saved, so this is a good place to stop.', 'Go on to day ' + dayIs(), true); tone(660, 440, .3, .3); }
+function dayEnd(said) { const d = dayOn, h = healthy(); if (d === DAYS || over()) return theEnd();
+  const rows = dueOn(d).map(p => { const f = files[p], v = d - p + 1; if (v === VISITS) return [nameOf(p), ENDED[record[p - 1] || 0]]; const H = f && f.hist || [], now = H[v - 1], was = H[v - 2]; if (!now) return null;
+    return [nameOf(p), v === 1 ? now.clean + '% clean' : now.arrived + (now.arrived === 1 ? ' lump' : ' lumps') + (was ? ', was ' + was.arrived : '')]; }).filter(Boolean);
+  goHome('Day ' + d + ' of ' + DAYS, 'That was day ' + d + '.', said || '', rows, TONIGHT[(d - 1) % TONIGHT.length], 'Saved. You can stop here.', 'Go on to day ' + dayIs(), true); tone(660, 440, .3, .3); }
 function theEnd() { const h = healthy(), f = ALL.map(p => files[p] || {}), sum = k => f.reduce((n, q) => n + (q[k] || 0), 0), not = ALL.filter(p => record[p - 1] !== 2);   // only who is not healthy yet is named
-  goHome('Day ' + DAYS + ' of ' + DAYS, not.length ? 'Everybody has been seen.' : 'Every mouth is healthy.', (not.length ? h + ' of ' + CASES.length + ' mouths are healthy, and ' + (not.length > 3 ? 'the others are' : firsts(not) + (not.length > 1 ? ' are' : ' is')) + ' not there yet. ' : '') + (f.every(q => q.a) ? 'Your patients came in with ' + sum('a') + ' lumps of tartar, and at their last visits there were ' + sum('z') + '.' : ''),
-    [], 'That is the end of the game. ' + (not.length ? 'If you want to try a mouth again, you can' : 'You can') + ' still call in any patient, and there is a new mouth every day.', '', 'Back to the practice', true); tone(520, 780, .25, .25); setTimeout(() => tone(780, 1040, .3, .2), 260); if (!CALMER.matches) spinAt += 2 * Math.PI; }
+  goHome('Day ' + DAYS + ' of ' + DAYS, not.length ? 'Everybody has been seen.' : 'Every mouth is healthy.', h + ' of ' + CASES.length + ' mouths healthy.' + (f.every(q => q.a) ? ' Tartar went from ' + sum('a') + ' lumps to ' + sum('z') + '.' : ''),
+    [], 'That is the end. You can still call in anyone.', '', 'Back to the practice', true); tone(520, 780, .25, .25); setTimeout(() => tone(780, 1040, .3, .2), 260); if (!CALMER.matches && !inChair) spinAt += 2 * Math.PI; }
 $('byeGo').addEventListener('click', () => { wake(); home(); });
 function newPatient(n) { patient = n; visit = 1; last = null; lastTold = null; hist = []; for (const k in care) { care[k] = 0; told[k] = 0; } reset(); swing(); }
 // after a patient's file the way leads back to today's patients, where the book says who is next
@@ -1040,11 +1119,11 @@ function showLeft(left) { unlay(); chips = []; sore = []; red = []; quiet = new 
 function seat(p) {   // put this patient in the chair, at the visit their file says
   const f = files[p]; patient = p; for (const k in care) care[k] = told[k] = 0;
   if (mid(p)) { visit = f.visit; last = f.last; lastTold = f.lastTold; hist = f.hist || []; Object.assign(care, f.care); Object.assign(told, f.told); } else { visit = 1; last = null; lastTold = null; hist = []; }
-  reset(); if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
+  lieDown(false); reset(); if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
 }
 function pick(p, push) { sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); spinAt = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
   // one turn of the turntable, and the tartar of the next mouth comes up along the row from the side you turn to
-  const turn = push && !CALMER.matches; if (turn) { spinAt += push * 2 * Math.PI; ['whoName', 'whoSays', 'whoAbout', 'whoState'].forEach((id, i) => $(id).animate([{ opacity: 0, transform: 'translateX(' + push * 26 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40 * i, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' })); }
+  const turn = push && !CALMER.matches; if (turn) { spinAt += push * 2 * Math.PI; ['whoName', 'whoSays', 'whoState'].forEach((id, i) => $(id).animate([{ opacity: 0, transform: 'translateX(' + push * 26 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40 * i, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' })); }
   for (const c of chips) { c.wave = true; c.pop = turn ? -2.2 - 1.6 * (push * c.s / 54 + 1) / 2 : 0; } startScreen(); }
 // who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
 function nextUp() { const ps = pool(); return ps.find(isLive) || ps.find(mid) || ps.find(p => record[p - 1] !== 2) || ps[0] || 1; }
@@ -1063,24 +1142,18 @@ function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 new ResizeObserver(() => { if (ended && !intro) { introFit(); swing(.7); } }).observe(document.querySelector('#done .card'));
 // where you are in the ten days, and who is still waiting: that is all the start screen has to say about it
-function dayLine() { const d = dayIs(), due = dueOn(d), left = waiting(d), h = healthy();
-  if (!played()) return 'You have eight patients and ten short days. Can you get every mouth healthy?';
-  if (d > DAYS) return h === CASES.length ? 'Every mouth is healthy, and your work is done.' : 'Everybody has been seen, and ' + h + ' of ' + CASES.length + ' mouths are healthy.';
-  const back = left.filter(p => seenBy(p)), fresh = left.filter(p => !seenBy(p)), is = a => a.length > 1 ? ' are' : ' is', day = 'Day ' + d + ' of ' + DAYS + '. ';
-  if (left.length < due.length) return day + (left.length > 1 ? firsts(left) + ' are still waiting.' : 'Only ' + firsts(left) + ' is still waiting.');
-  return day + 'Six months have passed. ' + [back.length ? firsts(back) + is(back) + ' back' : '', fresh.length ? firsts(fresh) + is(fresh) + ' new' : ''].filter(Boolean).join(', and ') + '.'; }
+function dayLine() { const d = dayIs(), left = waiting(d), h = healthy(), n = h + ' of ' + CASES.length + ' healthy.';
+  if (!played()) return 'Eight patients, ten days. Get every mouth healthy.'; if (d > DAYS) return n; const back = left.filter(p => seenBy(p)), fresh = left.filter(p => !seenBy(p));
+  return 'Day ' + d + ' of ' + DAYS + '. ' + n + ' ' + [back.length ? firsts(back) + (back.length > 1 ? ' are' : ' is') + ' back' : '', fresh.length ? firsts(fresh) + (fresh.length > 1 ? ' are' : ' is') + ' new' : ''].filter(Boolean).join(', ') + (left.length ? '.' : ''); }
 function startScreen() {
   const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), lv = isLive(sel), m = mid(sel) || lv, done = seenThrough(o), on = played(), first = firstOf(sel), closed = files[sel] && files[sel].closed;
-  $('more').hidden = !on; { const d = days[dayNow()]; say('toDay', dayOpen() ? 'Go on with today\u2019s mouth' : d === undefined ? 'Mouth of the day' : 'Mouth of the day: ' + d + '%'); }
-  const ps = pool(); $('toDay').hidden = !over() && !unlocked && !dayOpen(); say('lead', dayLine()); $('seeProgress').hidden = !on; say('seeProgress', h ? h + ' of ' + CASES.length + ' healthy' : 'Your progress');
-  say('whoName', c.who + ', ' + c.age); const again = mid(sel) ? files[sel].hist && files[sel].hist[files[sel].visit - 2] : null; say('whoSays', '\u201c' + (again && again.told ? SAID[again.did] : c.says) + '\u201d'); say('whoAbout', again ? '' : c.about); $('whoAbout').hidden = !!again;   // who comes back tells you how it went at home
+  const ps = pool(); say('lead', dayLine());   say('whoName', c.who + ', ' + c.age); const again = mid(sel) ? files[sel].hist && files[sel].hist[files[sel].visit - 2] : null; say('whoSays', '\u201c' + (again && again.told ? SAID[again.did] : c.says) + '\u201d');   // who comes back tells you how it went at home
   // one line on where this patient stands and how long the visit is booked for. What the mouth looks like is on the screen, so it is not said again.
-  say('whoState', (!can ? 'Waiting until ' + firstOf(1) + ' has been in.' : lv ? (kept[sel].done ? 'Cleaned. Only your advice is missing.' : 'Still in the chair. Everything is as you left it' + (calm || learning() ? '.' : ', with ' + clockText(kept[sel].t) + ' left.')) : m ? (files[sel].visit === 2 ? 'Second visit.' : 'Third and last visit.') + (files[sel].lastTold ? ' You said: ' + TOLD[files[sel].lastTold] + '.' : '')
-    : o === 2 ? 'A healthy mouth after three visits.' : o === 1 ? 'Better after three visits, but not healthy yet.' : o === 0 ? 'No better after three visits.' : 'First visit. Last cleaning ' + c.last + '.')
-    + (closed || calm || !can || lv ? '' : ' Booked for ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes.'));
+  const mins = closed || calm || !can || lv ? '' : ' \u00b7 ' + (booked % 60 ? clockText(booked) : booked / 60) + ' minutes';
+  say('whoState', !can ? 'After ' + firstOf(1) + '.' : lv ? kept[sel].done ? 'Only your advice is missing.' : 'Still in the chair' + (calm || learning() ? '.' : ' \u00b7 ' + clockText(kept[sel].t) + ' left') : m ? (files[sel].visit === 2 ? 'Second visit' : 'Last visit') + mins : o === 2 ? 'Healthy.' : o === 1 ? 'Better, not healthy.' : o === 0 ? 'No better.' : 'First visit' + mins);
   $('whoState').className = m ? 'work' : o === 2 ? 'ok' : '';
-  $('wayGuided').setAttribute('aria-pressed', String(guided)); $('wayOwn').setAttribute('aria-pressed', String(!guided));
-  say('calm', calm ? 'Play with a clock' : 'Play without a clock'); $('sharp').hidden = Q === 2;
+  say('hints', guided ? 'Hints on' : 'Hints off'); $('hints').setAttribute('aria-pressed', String(guided));
+  say('calm', calm ? 'Clock off' : 'Clock on'); $('sharp').hidden = Q === 2;
   say('go', !can ? 'First, see ' + firstOf(1) : lv ? 'Continue with ' + first : m ? 'Call ' + first + ' in' : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
   $('ticks').hidden = $('prevWho').hidden = $('nextWho').hidden = ps.length < 2;
   ticks.forEach((b, i) => { b.hidden = !ps.includes(i + 1); const q = record[i], md = mid(i + 1) || isLive(i + 1); b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : ''); b.setAttribute('aria-current', String(i + 1 === sel));
@@ -1088,48 +1161,36 @@ function startScreen() {
   introFit();
 }
 // ---- your progress: what a student comes back to, and can show a teacher. Everything on it is counted from the visits finished on this device.
-function progress() {
-  const n = visits.length, h = healthy(), avg = a => Math.round(a.reduce((x, v) => x + v, 0) / Math.max(1, a.length)), L = [];
-  L.push(n ? (over() ? '' : 'Day ' + dayIs() + ' of ' + DAYS + '. ') + rankOf(h)[1] + '. ' + n + (n === 1 ? ' visit' : ' visits') + ' finished, ' + h + ' of ' + CASES.length + ' mouths healthy.' : 'No visit is finished yet. This page fills as you work: how clean each visit was, how you used the booked time, and where tartar stayed on.');
-  if (n >= 6) { const a = avg(visits.slice(-3).map(v => v.c)), b = avg(visits.slice(-6, -3).map(v => v.c)); L[0] += ' Your last three visits were ' + a + '% clean on average, the three before ' + b + '%.'; }
-  const timed = visits.filter(v => v.s != null && v.b), up = timed.filter(v => v.up).length;
-  L.push(timed.length ? 'You used ' + avg(timed.map(v => 100 * v.s / v.b)) + '% of the booked time on average.' + (up ? ' The time ran out in ' + up + ' of ' + timed.length + ' visits.' : ' The time never ran out.') : '');
-  const z = [0, 0, 0, 0]; let g = 0; for (const v of visits) { g += v.g || 0; (v.z || []).forEach((k, i) => z[i] += k); }
-  const left = z[0] + z[1] + z[2] + z[3], top = z.indexOf(Math.max(...z)), where = ['between the teeth', 'behind the lower front teeth', 'on the back teeth', 'on the outer faces of the teeth'];
-  L.push(!n ? '' : (left ? 'Of the ' + left + (left === 1 ? ' lump' : ' lumps') + ' left on, ' + (z[top] === left ? 'all' : z[top]) + ' sat ' + where[top] + '.' : 'You have not left a single lump on.') + ' ' + (g ? 'The gum was touched ' + g + (g === 1 ? ' time.' : ' times.') : 'You never touched the gum.'));
-  { const own = visits.filter(v => v.o), pk = own.reduce((a, v) => a + (v.pk || 0), 0), ft = own.reduce((a, v) => a + (v.ft || 0), 0); if (pk) L[2] += ' On your own, ' + ft + ' of the ' + pk + ' tools you picked had something to do.'; }
-  { const p = Object.keys(DRILLS).filter(p => skills[p]); L.push(p.length ? 'Practice: ' + p.map(p => DRILLS[p].name.toLowerCase() + ', ' + LEVELS[skillOf(p).lv].toLowerCase() + ' after ' + skillOf(p).n + (skillOf(p).n === 1 ? ' round' : ' rounds')).join('; ') + '.' : ''); }
-  const who = CASES.map((c, i) => { const mine = visits.filter(v => v.p === i + 1).slice(-VISITS), o = record[i]; if (!mine.length) return null;
-    return [c.who, mine.map(v => 'visit ' + v.v + ': ' + v.c + '%').join(', ') + (o === 2 ? '. Healthy.' : mid(i + 1) ? '. Visit ' + files[i + 1].visit + ' is next.' : o === 1 ? '. Better, not healthy yet.' : o === 0 ? '. No better yet.' : '.')]; }).filter(Boolean);
-  return { L, who, bars: visits.slice(-12).map(v => v.c) };
-}
-$('seeProgress').addEventListener('click', () => { wake(); const p = progress(); say('progSum', p.L[0]); say('progTime', p.L[1]); say('progSlip', p.L[2]); say('progSkill', p.L[3]); say('progCopy', 'Copy as text');
-  $('progBars').innerHTML = p.bars.length > 1 ? p.bars.map(c => '<i style="height:' + Math.max(3, Math.round(c * .52)) + 'px"><b>' + c + '</b></i>').join('') : '';
-  $('progWho').innerHTML = p.who.map(w => '<li><b>' + w[0] + '</b><span>' + w[1].replace(/^v/, 'V') + '</span></li>').join(''); $('progSend').hidden = !visits.length; $('progCopy').classList.toggle('plain', visits.length > 0); $('progress').hidden = false; });
+function progress() { const n = visits.length, now = SKILLS.map(q => standing(q[0]));
+  return { now, L: [n ? 'Your last four visits.' : 'Fills up as you clean. You can practise now.', healthy() + ' of ' + CASES.length + ' mouths healthy, ' + n + (n === 1 ? ' visit.' : ' visits.')].concat(SKILLS.map((q, i) => q[1] + ': ' + (now[i][0] == null ? 'not yet' : now[i][0] + '%, ' + WORDS(now[i][0]).toLowerCase()))) }; }
+function skillPage() { const p = progress(), low = SKILLS.map((q, i) => [p.now[i][0], i]).filter(a => a[0] != null && a[0] < 90).sort((a, b) => a[0] - b[0])[0]; say('progSum', p.L[0]); say('progCopy', 'Copy as text');
+  $('pracList').innerHTML = SKILLS.map(([, name, d], i) => '<button type="button" data-round="' + d + '">' + row(name, isLive(d) ? 'Round open' : p.now[i][0] == null ? skills[d] ? LEVELS[skillOf(d).lv] : 'New' : WORDS(p.now[i][0]), p.now[i][0], p.now[i][1], !!low && low[1] === i) + '<small>' + DRILLS[d].about + '</small></button>').join('');
+  $('pracList').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { wake(); call(+b.dataset.round); }));
+  const d = days[dayNow()]; say('toDay', dayOpen() ? 'Go on with today\u2019s mouth' : d === undefined ? 'Mouth of the day' : 'Mouth of the day: ' + d + '%'); $('toDay').hidden = !played(); $('progSend').hidden = $('progCopy').hidden = !visits.length; $('progress').hidden = false; }
+$('seeProgress').addEventListener('click', () => { wake(); skillPage(); });
 $('progBack').addEventListener('click', () => { $('progress').hidden = true; });
-$('progCopy').addEventListener('click', () => { const p = progress(), text = ['Mirror Hand, my progress', ...p.L.filter(Boolean), ...p.who.map(w => w[0] + ', ' + w[1]), 'These are the game\u2019s own numbers. They are not a grade.'].join('\n');
+$('progCopy').addEventListener('click', () => { const text = ['Mirror Hand, my report card', ...progress().L.slice(1), 'These are the game\u2019s own numbers, not a grade.'].join('\n');
   const done = ok => say('progCopy', ok ? 'Copied' : 'Could not copy here'); try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); } });
 // A student sends their result to a teacher: a link that carries it, through whatever app they write to each other with. The teacher's page is class.html.
 const say2 = t => say('sendSaid', t), stored = (k, v) => { try { if (v === undefined) return localStorage.getItem('mirrorhand.' + k) || ''; localStorage.setItem('mirrorhand.' + k, v); } catch (e) {} return v || ''; };
 let myId = ''; const resultLink = () => { myId = myId || stored('id'); if (!/^[a-z0-9]{6,16}$/.test(myId)) { myId = Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join(''); stored('id', myId); }
-  return new URL('class.html', location.href.split(/[?#]/)[0]).href + '#r=' + Report.pack({ id: myId, name: $('sendName').value, visits, skills: Object.keys(DRILLS).map(p => skills[p] ? skillOf(p).lv : -1), healthy: healthy() }); };
+  return new URL('class.html', location.href.split(/[?#]/)[0]).href + '#r=' + Report.pack({ id: myId, name: $('sendName').value, visits, skills: Object.keys(DRILLS).map(p => skills[p] ? skillOf(p).lv : -1), card: SKILLS.map(q => { const v = standing(q[0])[0]; return v == null ? -1 : v; }), healthy: healthy() }); };
 $('progSend').addEventListener('click', () => { wake(); $('sendName').value = stored('name'); say2(''); $('sendLink').hidden = true; $('send').hidden = false; });
 $('sendBack').addEventListener('click', () => { $('send').hidden = true; });
 $('sendForm').addEventListener('submit', async e => { e.preventDefault(); wake(); const name = Report.clean($('sendName').value), link = resultLink(), text = (name ? 'Mirror Hand, the result of ' + name : 'My result from Mirror Hand') + ':\n' + link; stored('name', name); $('sendName').blur();
   if (navigator.share && matchMedia('(pointer: coarse)').matches) try { await navigator.share({ text }); return say2('Passed on. Once your message is sent, your teacher opens the link and sees your result.'); } catch (x) { if (x.name === 'AbortError') return say2('Not sent. Nothing has left your phone.'); }
   try { await navigator.clipboard.writeText(text); say2('Copied. Now paste it into a message to your teacher.'); } catch (x) { $('sendLink').hidden = false; $('sendLink').value = text; $('sendLink').select(); say2('Copy this text and send it to your teacher.'); } });
 function begin() { if (!intro || !canPlay(sel)) return; dayOn = sel > CASES.length || unlocked || over() ? 0 : dayIs(); const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; throwLuck(patient); newPatient(patient); }
-  intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
+  intro = false; lieDown(true); document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = inChair ? .92 : LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
   if (drill) startRound(); else if (caseOf(patient).chart && !seen.size) toDesk(1.25); else if (learning() && guided && !seen.size) enter(PLACES[0]); }   // first the chart, then the chair. The very first visit goes on from there straight to the front teeth: one lump, one tool
-function startRound() { enter(PLACES[task.at[0]]); toast(task.ask, 2800); saveNow(); }
+function startRound() { if (drill.start) for (const c of chips) if (c.state === 1) { c.state = drill.start; c.mesh.visible = false; film(c, 1); c.stain.visible = true; }
+  enter(PLACES[task.at[0]]); toast(task.ask, 2800); saveNow(); }
 // from the start screen straight into a round, or into the mouth of the day; one you left in the middle goes on where it was
 const dayOpen = () => isLive(DAY) && !kept[DAY].done && lucks.day === dayNow();
 function call(p) { if (!intro) return; if (p === DAY) { const d = dayNow(); if (!dayOpen()) { lucks.day = d; lucks[DAY] = -d; setDay(d); dropKept(DAY); } } else if (!isLive(p)) throwLuck(p);
-  $('practice').hidden = true; sel = p; seat(p); callIn(); }
+  $('progress').hidden = true; sel = p; seat(p); callIn(); }
 $('toDay').addEventListener('click', () => { wake(); call(DAY); });
-function practice() { $('pracList').innerHTML = Object.keys(DRILLS).map(p => '<button type="button" data-round="' + p + '"><b>' + DRILLS[p].name + '</b><i>' + (isLive(p) ? 'Not finished' : skills[p] ? LEVELS[skillOf(p).lv] : 'New') + '</i><span>' + DRILLS[p].about + '</span></button>').join('');
-  $('pracList').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { wake(); call(+b.dataset.round); })); $('practice').hidden = false; }
-$('toPractice').addEventListener('click', () => { wake(); practice(); }); $('pracBack').addEventListener('click', () => { $('practice').hidden = true; });
+const practice = skillPage;
 $('roundMore').addEventListener('click', () => { wake(); newPatient(patient); startRound(); }); $('roundBack').addEventListener('click', () => { wake(); home(); practice(); });
 // you tap the mouth, or the button, and the view moves down to it
 const finger3 = new T.Raycaster(), onMouth = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); return finger3.intersectObjects(Object.keys(made).filter(k => /^(tooth|gum|base)/.test(k) && made[k].visible).map(k => made[k]), false).length > 0; };
@@ -1146,14 +1207,14 @@ function stopHere() { if (ended) return home(); ask('Stop here for now?', capita
 // A second tap straight after the first is the same tap. Many people tap twice, and the second one used to land on whatever had just come up under the finger.
 let deafTill = 0; const deaf = ms => { deafTill = Math.max(deafTill, performance.now() + ms); };
 document.addEventListener('click', e => { if (!e.isTrusted) return; if (performance.now() < deafTill) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (e.target.closest('button')) deaf(400); }, true);
-{ const came = new MutationObserver(list => { if (list.some(q => q.oldValue !== null && !q.target.hidden)) deaf(750); }); for (const id of ['done', 'advice', 'file', 'bye', 'start', 'progress', 'practice', 'send', 'ask']) came.observe($(id), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true }); }   // and while a new page has only just come up, nothing on it can be hit yet
+{ const came = new MutationObserver(list => { if (list.some(q => q.oldValue !== null && !q.target.hidden)) deaf(750); }); for (const id of ['done', 'advice', 'file', 'bye', 'start', 'progress', 'send', 'ask']) came.observe($(id), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true }); }   // and while a new page has only just come up, nothing on it can be hit yet
 // The phone's own way back (a swipe from the edge, or the back button) asks as well, and does not throw the page away. Only on the patients' screen does a second one close the game.
 const armBack = () => { try { if (!history.state || !history.state.inside) history.pushState({ inside: true }, ''); } catch (e) {} };
 addEventListener('pointerup', armBack); addEventListener('click', armBack);
-addEventListener('popstate', () => { for (const id of ['send', 'progress', 'practice']) if (!$(id).hidden) { $(id).hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
+addEventListener('popstate', () => { for (const id of ['send', 'progress']) if (!$(id).hidden) { $(id).hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
 addEventListener('keydown', e => { if (intro && !e.target.closest('input, textarea') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { turnTo(e.key === 'ArrowLeft' ? -1 : 1); } });
 $('sharp').addEventListener('click', () => { slim = 1; ceiling = 2; quality(2); keepLevel(); qHold = performance.now() + 2500; gaps = []; startScreen(); });
-for (const [id, v] of [['wayGuided', true], ['wayOwn', false]]) $(id).addEventListener('click', () => { if (guided === v) return; guided = v; stored('own', v ? '0' : '1'); pick(sel); });
+$('hints').addEventListener('click', () => { wake(); guided = !guided; stored('own', guided ? '0' : '1'); pick(sel); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => ask('Erase everything?', 'All your patients, their visits and your progress would be gone. This cannot be undone.', 'Keep everything', 'Erase it all', () => {
   try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book', 'now', 'luck', 'skills', 'days', 'id', 'name']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; kept = {}; skills = {}; days = {}; myId = ''; for (const k in lucks) delete lucks[k]; throwAll(); $('progress').hidden = true; pick(1); }));
@@ -1175,34 +1236,41 @@ function frame(now) {
   cam.position.copy(cur.pos); cam.lookAt(cur.tgt); cam.updateMatrixWorld();
   const right = tmp.set(1, 0, 0).applyQuaternion(cam.quaternion), fwd = cam.getWorldDirection(tmp2); fwd.y = 0; fwd.normalize();
   { const off = WINDOW - Math.atan2(-fwd.x, -fwd.z), side = clamp(1.6 * Math.sin(off), -1, 1); sun.position.copy(cur.tgt).addScaledVector(right, -128 * side).addScaledVector(UP, 138).addScaledVector(fwd, -58 - 34 * (1 - Math.abs(side))); sun.target.position.copy(cur.tgt); fill.intensity = .22 + .5 * glassIn; }
-  fill.position.copy(cur.tgt).addScaledVector(right, 25).addScaledVector(UP, 60).addScaledVector(fwd, 90); fill.target.position.copy(cur.tgt);
-  for (const k of KINDS) rest[k].visible = !intro && !ended && !(held === k && inHand > 0); rest.mirror.visible = !intro && !ended && glassIn < .05 && !(view === 'place' && place.side === 0);
+  // in the chair the light is the lamp on its arm: from above, over your left shoulder, so your own hand throws its shadow away from what you do
+  if (inChair && view !== 'desk') { const e = cam.getWorldDirection(tmp3).negate(); sun.position.copy(cur.tgt).addScaledVector(e, 130).addScaledVector(UP, 70).addScaledVector(right, -62); sun.target.position.copy(cur.tgt); }
+  if (inChair) fill.position.copy(cur.tgt).addScaledVector(right, 80).addScaledVector(UP, 120).addScaledVector(fwd, 60); else fill.position.copy(cur.tgt).addScaledVector(right, 25).addScaledVector(UP, 60).addScaledVector(fwd, 90); fill.target.position.copy(cur.tgt);
+  for (const k of KINDS) rest[k].visible = !inChair && !intro && !ended && !(held === k && inHand > 0); rest.mirror.visible = !inChair && !intro && !ended && glassIn < .05 && !(view === 'place' && place.mir);
   if (trayT < 3) { trayT += dt; ['mirror', ...KINDS].forEach((k, i) => { const g = rest[k]; if (!g.home) g.home = g.position.clone(); const t = CALMER.matches ? 1 : 1 - Math.pow(1 - clamp((trayT - .3 - i * .08) / .75, 0, 1), 4); g.position.copy(g.home); g.position.z += (1 - t) * 120; }); }   // what you hold is not on the tray
   { const half = view === 'place' ? 60 : 105, sc = sun.shadow.camera; if (sc.right !== half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); sun.shadow.normalBias = .2 * half / 60; }   sun.shadow.radius = .17 * 410 / (2 * half); }
   // the mirror comes in from the left, the way the hand holding it does, and is taken away the same way. Between two groups of teeth it travels along.
-  { const on = view === 'place' && place.side === 0 && !ended, calmer = CALMER.matches, fresh = glassIn <= 0; if (on) rigHome.copy(goal.M);
+  { const on = view === 'place' && place.mir && !ended, calmer = CALMER.matches, fresh = glassIn <= 0; if (on) rigHome.copy(goal.M);
     // behind the back teeth there is no room for the mirror and the tongue. In a real mouth the mirror holds the tongue away, so here it sinks out of the way
-    { const aside = on && place.span > 30 ? 1 : 0; soft.position.y += (-7 * aside - soft.position.y) * (calmer ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(soft.position.y) < .01) soft.position.y = 0; }
+    { if (STOOL) { const out = view === 'place' && place.side & 1, k = calmer ? 1 : 1 - Math.exp(-dt * 7), to = [out && place.part ? place.part === 1 ? 1 : -1 : 0, view === 'place' ? out && place.up ? 1 : 0 : .75, view === 'place' ? out && !place.up ? 1 : 0 : .4];   // to see the outside of the teeth you pull the lip and the cheek away from them: to that side, up over the upper teeth, or down under the lower ones
+        for (let i = 0; i < 3; i++) { cheekOut[i] += (to[i] - cheekOut[i]) * k; if (Math.abs(to[i] - cheekOut[i]) < .002) cheekOut[i] = to[i]; } const [c, u, d] = cheekOut;
+        for (const o of chairSet) if (o !== tongueIn) { o.scale.set(1 + .36 * Math.abs(c), 1 + .23 * u + .1 * d, 1); o.position.set(13 * c, -8 * d, -3 * u); } }
+      if (tongueIn) { const back = view === 'place' && !ended && place.side === 0 ? 1 : 0, k = calmer ? 1 : 1 - Math.exp(-dt * 7); tongueIn.position.z += (-15 * back - tongueIn.position.z) * k; tongueIn.position.y += (-3.5 * back - tongueIn.position.y) * k; if (Math.abs(tongueIn.position.z + 15 * back) < .02) { tongueIn.position.z = -15 * back; tongueIn.position.y = -3.5 * back; } } const aside = on && place.span > 30 ? 1 : 0; soft.position.y += (-7 * aside - soft.position.y) * (calmer ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(soft.position.y) < .01) soft.position.y = 0; }
     glassIn = calmer ? +on : clamp(glassIn + (on ? dt * 2.1 : -dt * 3.4), 0, 1); rig.visible = glassIn > .01;
-    if (on) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11); rigYaw += Math.atan2(Math.sin(goal.yaw - rigYaw), Math.cos(goal.yaw - rigYaw)) * k; rig.userData.at = rig.userData.at || rigHome.clone(); rig.userData.at.lerp(rigHome, k); rig.scale.setScalar(rig.scale.x + (rigSize - rig.scale.x) * k); disc.quaternion.slerp(discTo, k); }
+    if (on && inChair) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11), n = goal.N, h = tmp3.copy(right).multiplyScalar(place.grip[0]).addScaledVector(camU, place.grip[1]); readAxes(place); h.addScaledVector(n, -h.dot(n)).normalize(); const p = V().crossVectors(n, h);   // you hold it in your left hand, so the handle leaves to the left: below the lower teeth, and above the upper ones, out of the opening
+      discTo.setFromRotationMatrix(MX.makeBasis(V().addScaledVector(h, -.622).addScaledVector(p, -.783), V().addScaledVector(h, .783).addScaledVector(p, -.622), n)); rigYaw = 0; if (fresh) disc.quaternion.copy(discTo); }
+    if (on) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11); if (!inChair) rigYaw += Math.atan2(Math.sin(goal.yaw - rigYaw), Math.cos(goal.yaw - rigYaw)) * k; rig.userData.at = rig.userData.at || rigHome.clone(); rig.userData.at.lerp(rigHome, k); rig.scale.setScalar(rig.scale.x + (rigSize - rig.scale.x) * k); disc.quaternion.slerp(discTo, k); }
     if (rig.visible) { const away = 1 - smooth5(glassIn); rig.rotation.y = rigYaw; rig.position.copy(rig.userData.at).addScaledVector(right, -away * 62 * rig.scale.x).addScaledVector(UP, away * 9); } }
   if (!place) inHand = CALMER.matches ? 0 : clamp(inHand - dt * 2.4, 0, 1);
-  if (!place && tool.visible) { tool.visible = inHand > 0; tool.position.copy(handAt); tool.rotation.set(0, handYaw, 0); carry(handIn); }   // leaning back, the hand lays the tool down again
-  if (view === 'place') { const side = place.side, lift = kind === 'spray' ? 2.6 : .15, deep = depthAt(side, tip.s, tip.y), ar = arch(tip.s);
+  if (!place && tool.visible) { tool.visible = inHand > 0; tool.position.copy(handAt); if (!inChair) tool.rotation.set(0, handYaw, 0); carry(handIn); }   // leaning back, the hand lays the tool down again
+  if (view === 'place') { const side = place.side, lift = kind === 'spray' ? 2.6 : .15, deep = depthAt(side, tip.s, tip.y), ar = arch(tip.s, place.up);
     // in the gap between two teeth the surface drops away at once. A hand follows that quickly, but not in no time
-    depthNow = depthNow === null ? deep : depthNow + (deep - depthNow) * (1 - Math.exp(-dt * 26)); const gap2 = (depthNow - deep) * (side ? -1 : 1);
-    tool.position.copy(onSurface(side, tip.s, tip.y, lift)); tool.position.x -= ar.nx * gap2; tool.position.z -= ar.nz * gap2; handAt.copy(tool.position);
-    if (toolT < 1) { toolT = Math.min(1, toolT + dt / .46); const k = smooth5(toolT); tool.position.lerpVectors(toolFrom, handAt, k); tool.position.y += Math.sin(Math.PI * k) * 6.5; const now = held + (side === 0 ? 1 : 0); for (const n in shapes) shapes[n].visible = n === (k < .5 && toolWas ? toolWas : now); }   // over the teeth in an arc; the tool turns in the hand at the top of it
+    depthNow = depthNow === null ? deep : depthNow + (deep - depthNow) * (1 - Math.exp(-dt * 26)); const gap2 = (depthNow - deep) * (side & 1 ? -1 : 1);
+    tool.position.copy(onSurface(side, tip.s, tip.y, lift)); tool.position.x -= ar.nx * gap2; tool.position.z -= ar.nz * gap2; world(place.up, tool.position); handAt.copy(tool.position);
+    if (toolT < 1) { toolT = Math.min(1, toolT + dt / .46); const k = smooth5(toolT); tool.position.lerpVectors(toolFrom, handAt, k); tool.position.y += Math.sin(Math.PI * k) * 6.5; const now = held + (place.hook ? 1 : 0); for (const n in shapes) shapes[n].visible = n === (k < .5 && toolWas ? toolWas : now); }   // over the teeth in an arc; the tool turns in the hand at the top of it
     // the hand: the handle trails a little behind the tip, and a tool comes in and goes out along its own handle
-    const sg = place.side ? 1 : -1, goS = clamp((tip.s - lastS) / Math.max(.008, dt), -60, 60), goY = clamp((tip.y - lastY) / Math.max(.008, dt), -60, 60); lastS = tip.s; lastY = tip.y;
+    const sg = place.side & 1 ? 1 : -1, goS = clamp((tip.s - lastS) / Math.max(.008, dt), -60, 60), goY = clamp((tip.y - lastY) / Math.max(.008, dt), -60, 60); lastS = tip.s; lastY = tip.y;
     swayVS += ((goS - swayS) * 150 - swayVS * 15) * dt; swayS += swayVS * dt; swayVY += ((goY - swayY) * 150 - swayVY * 15) * dt; swayY += swayVY * dt; if (!goS && Math.abs(swayS) + Math.abs(swayVS) < .3) swayS = swayVS = 0; if (!goY && Math.abs(swayY) + Math.abs(swayVY) < .3) swayY = swayVY = 0; bear += ((pid !== null && !swap ? 1 : 0) - bear) * (1 - Math.exp(-dt * 13));
     { const c = kind === 'scaler' && chips.find(c => c.hooked), pull = c ? clamp((tip.y - c.low) / (TUNE.pull * c.r), 0, 1) : 0; strainV += ((pull - strain) * 380 - strainV * 17) * dt; strain += strainV * dt; if (Math.abs(strain) + Math.abs(strainV) < .002 && !pull) strain = strainV = 0; }
     tool.rotation.set(swayY * .0026 + bear * .035 - strain * .1, goal.yaw + swayS * .0038 * sg, swayS * .0014 - bear * .012); if (strain > .05) tool.position.y += Math.sin(now * .11) * .035 * strain;   // under tension the tip trembles a little
-    handDir.copy(place.side ? V(56, -3, 44) : V(65, 2, 25)).normalize().applyAxisAngle(UP, goal.yaw); handYaw = goal.yaw; handIn = place.side === 0;
+    if (inChair) grasp(place, right, swayS, swayY, dt); else handDir.copy(place.side ? V(56, -3, 44) : V(65, 2, 25)).normalize().applyAxisAngle(UP, goal.yaw); handYaw = goal.yaw; handIn = place.hook;
     { const want = swap > 0 ? swapTo : kind; if (held !== want) { inHand = CALMER.matches ? 0 : Math.max(0, inHand - dt / HALF); if (inHand <= 0) { held = want; tone(1900, 1500, .045, .03); } } else inHand = CALMER.matches ? +!swap : Math.min(1, inHand + dt * (swap > 0 ? 1 / HALF : 1.45)); if (toolT >= 1) showHeld(handIn); }
     tool.visible = inHand > 0; if (inHand < 1) carry(handIn);
-    const mist = shapes['spray' + (place.side === 0 ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray' && !swap && inHand >= 1 && !ended; mist.scale.setScalar(.9 + Math.random() * .2); if (mist.visible) spout(tool.position, onSurface(place.side, tip.s, tip.y, 0)); }
-  else if (!$('marks').hidden) for (const b of marks) { const p = tmp.copy(b.anchor).project(cam); b.style.translate = ((p.x + 1) / 2 * w).toFixed(1) + 'px ' + ((1 - p.y) / 2 * h).toFixed(1) + 'px'; }   // translate, not transform: the bubbles grow when they appear, and growing would pull a transform in from the corner
+    const mist = shapes['spray' + (place.hook ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray' && !swap && inHand >= 1 && !ended; mist.scale.setScalar(.9 + Math.random() * .2); if (mist.visible) spout(tool.position, inRoom(place.side, tip.s, tip.y, 0)); }
+  else if (!$('marks').hidden) for (const b of marks) { const p = world(b.all[0].up, tmp.copy(b.anchor)).project(cam); b.style.translate = ((p.x + 1) / 2 * w).toFixed(1) + 'px ' + ((1 - p.y) / 2 * h).toFixed(1) + 'px'; }   // translate, not transform: the bubbles grow when they appear, and growing would pull a transform in from the corner
   for (const c of chips) if (c.pop < 1) { c.pop = Math.min(1, c.pop + dt * 6); const k = ease(Math.max(0, c.pop)); size(c, c.wave ? Math.max(.001, k) : .4 + .6 * k); }
   for (const c of chips) if (c.shake > 0) { c.shake -= dt; if (c.state === 1 && !c.hooked) { c.mesh.position.copy(c.home); if (c.shake > 0) c.mesh.position.y += Math.sin(c.shake * 55) * .16 * c.r * c.shake / .32; } }
   // when the red gum shows up it may be at the edge of the picture: with your thumb off the glass, the view slides over to it
@@ -1211,9 +1279,9 @@ function frame(now) {
   // help only comes when nothing got better for a while: after two and a half seconds the tool that fits lights up (guided only), after six the thumb ring shows the move
   { let n = crumbs.length + nicks * 7; for (const c of chips) n = (n * 5 + c.state + 1 + (c.hooked ? 3 : 0) + c.layers * 11) % 1000003; const now = view + kind + (place ? place.short : '') + n;
     if (now !== sig) { sig = now; idle = 0; if (nudged || lit) { nudged = lit = false; coach(); } } else if (view === 'place' && !ended && !nudged) { idle += dt; if (idle > 2.5 && !lit) { lit = true; coach(); } if (idle > 6) { nudged = true; coach(); } } }
-  for (const c of flying) { c.life -= dt * 2.6; c.vel.y -= 60 * dt; c.mesh.position.addScaledVector(c.vel, dt); c.mesh.rotation.x += dt * 9; size(c, Math.max(0, c.life)); if (c.life <= 0) c.mesh.visible = false; }
+  for (const c of flying) { c.life -= dt * 2.6; sink(c.vel, 60 * dt); c.mesh.position.addScaledVector(c.vel, dt); c.mesh.rotation.x += dt * 9; size(c, Math.max(0, c.life)); if (c.life <= 0) c.mesh.visible = false; }
   flying = flying.filter(c => c.life > 0);
-  for (const k of washed) { k.life -= dt * 3; k.vel.y -= 40 * dt; k.mesh.position.addScaledVector(k.vel, dt); const f = Math.max(0, k.life); k.mesh.scale.set(.34 * k.r * f, .28 * k.r * f, .16 * k.r * f); if (k.life <= 0) scene.remove(k.mesh); }
+  for (const k of washed) { k.life -= dt * 3; sink(k.vel, 40 * dt); k.mesh.position.addScaledVector(k.vel, dt); const f = Math.max(0, k.life); k.mesh.scale.set(.34 * k.r * f, .28 * k.r * f, .16 * k.r * f); if (k.life <= 0) k.mesh.removeFromParent(); }
   washed = washed.filter(k => k.life > 0);
   if (sore.some(z => z.calm && z.k > 0)) { fadeWait -= dt; if (fadeWait < 0) { for (const z of sore) if (z.calm) z.k = Math.max(0, z.k - dt * .8); paintGum(); } }
   if (red.some(z => z.k > 0 && z.c.state >= 2)) { for (const z of red) if (z.c.state >= 2) z.k = Math.max(0, z.k - dt * .9); paintGum(); }
@@ -1226,7 +1294,7 @@ function frame(now) {
   rain(dt);
   if (glints.length) { for (const sp of glints) { sp.life += dt * 1.9; const k = Math.sin(Math.PI * Math.min(1, sp.life)); sp.material.opacity = k; sp.material.rotation = sp.life * .7; sp.scale.setScalar(1 + 3.4 * k); if (sp.life >= 1) { scene.remove(sp); sp.material.dispose(); } } glints = glints.filter(sp => sp.life < 1); }
   // where the gum was hurt a small drop of blood wells up; the spray rinses it away
-  for (const z of nicked) if (z.bead) { if (z.wash) { z.grow -= dt * 4; if (z.grow <= 0) { scene.remove(z.bead); z.bead = null; continue; } } else if (z.grow < 1) z.grow = Math.min(1, z.grow + dt * 1.8); const g = ease(Math.max(0, z.grow)); z.bead.scale.set(.62 * g, .8 * g, .5 * g); }
+  for (const z of nicked) if (z.bead) { if (z.wash) { z.grow -= dt * 4; if (z.grow <= 0) { z.bead.removeFromParent(); z.bead = null; continue; } } else if (z.grow < 1) z.grow = Math.min(1, z.grow + dt * 1.8); const g = ease(Math.max(0, z.grow)); z.bead.scale.set(.62 * g, .8 * g, .5 * g); }
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
   if (ROOM) ROOM.step(dt, view === 'place' && !intro && !ended);
   if (exact) { draw(); return true; } return show();
@@ -1262,9 +1330,9 @@ setDay(lucks.day || dayNow()); throwAll(); sel = played() ? nextUp() : 1; seat(s
 if (kept.open && isLive(kept.open)) { const p = kept.open; if (p > CASES.length) { sel = p; seat(p); } else pick(p); begin(); if (!ended) toast(drill ? 'Here you were. Everything is as you left it.' : capital(firstOf(p)) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { stool: STOOL, get hist() { return hist; }, axes: () => ({ ...readAxes(place) }), jaws, lying, goal, inRoom, chairSet, get inChair() { return inChair; }, goJaw: () => goJaw(), rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
-  flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
-  steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },
+  flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) moveOn(0, px / n); const r = crossed; crossed = false; return r; },
+  steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) moveOn((s - tip.s) / upp / i, (y - tip.y) / upp / i); },
   skip(sec) { tLeft -= sec; }, get booked() { return booked; }, set calm(v) { calm = v; }, set guided(v) { guided = v; }, get guided() { return guided; }, get picks() { return [fits, picks]; }, get chips() { return chips; }, get upp() { return upp; }, get form() { return formLines(); }, get quiet() { return [...quiet].map(pl => PLACES.indexOf(pl)); }, get state() { return { intro, learning: learning(), lesson: { have: [...lesson.have].join(' '), fresh: lesson.fresh, red: lesson.red, out: lesson.out, taught, on: inLesson() }, want: [...document.querySelectorAll('#tools .want')].map(b => b.dataset.tool || 'back').join('+'), weak, listens, care, told, hist, lastTold, press, soreShown: sore.filter(z => z.k > 0).length, visit, fog, crumbs: crumbs.length, sore: sore.map(z => [PLACES.indexOf(z.pl), +z.a.toFixed(1), +z.b.toFixed(1)]), checked: PLACES.map(p => p.checked), spin, lean, view, place: place && place.name, kind, tLeft, nicks, ended }; } };
 })();

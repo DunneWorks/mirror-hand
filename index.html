@@ -10,7 +10,7 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=31">
 </head>
 <body class="intro">
 
@@ -25,6 +25,7 @@
   <span class="pill" id="clock" hidden></span>
   <button type="button" id="home" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg>Patients</button>
   <button type="button" id="across" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 14l7-7 7 7"/></svg><span id="acrossTo">Inside</span></button>
+  <button type="button" id="jaw" hidden>Upper teeth</button>
 </div>
 <p class="pill" id="hint"></p>
 <div id="toast" role="status"></div>
@@ -51,11 +52,9 @@
     <div id="report">
       <h2 id="verdict">Visit over.</h2>
       <p id="result"></p>
-      <p id="missed"></p>
-      <p id="best"></p>
-      <p class="truth" id="truth"></p>
+      <div id="card"></div>
       <p id="learn"></p>
-      <div id="trend" aria-hidden="true"></div>
+      <p id="best"></p>
       <button id="again" type="button">Next patient</button>
     </div>
     <div id="round" hidden>
@@ -63,11 +62,11 @@
       <p id="roundSum"></p>
       <p id="roundNext"></p>
       <button id="roundMore" type="button">Once more</button>
-      <button id="roundBack" type="button" class="plain">Back to practice</button>
+      <button id="roundBack" type="button" class="plain">Report card</button>
     </div>
     <div id="advice" hidden>
       <h2>What do you tell them?</h2>
-      <p>You cleaned this mouth today, but for the next six months the patient is alone with a toothbrush. Look where the tartar sat. Which one thing would you ask them to do at home?</p>
+      <p>One habit for the next six months. Look where the tartar sat.</p>
       <p id="lastTold"></p>
       <button type="button" data-advice="gaps">Clean between your teeth</button>
       <button type="button" data-advice="front">Brush behind your front teeth</button>
@@ -76,8 +75,6 @@
     <div id="file" hidden>
       <h2 id="fileHead"></h2>
       <p id="fileSum"></p>
-      <ol id="fileVisits"></ol>
-      <p class="truth" id="fileTruth"></p>
       <p id="fileNext"></p>
       <button id="next" type="button">Back to the patients</button>
     </div>
@@ -94,8 +91,9 @@
 
 <section id="start">
   <div class="title">
-    <div class="bar"><h1>Mirror Hand</h1><button type="button" id="seeProgress" hidden></button></div>
-    <p id="lead">You have eight patients and ten short days. Can you get every mouth healthy?</p>
+    <h1>Mirror Hand</h1>
+    <div class="ways" role="group" aria-label="Two ways to play"><button type="button" aria-pressed="true">Patients</button><button type="button" id="seeProgress" aria-pressed="false">Skills</button></div>
+    <p id="lead">Eight patients, ten days. Get every mouth healthy.</p>
   </div>
   <button type="button" class="turn" id="prevWho" aria-label="The patient before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
   <button type="button" class="turn" id="nextWho" aria-label="The next patient"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
@@ -103,31 +101,25 @@
     <div id="who">
       <h2 id="whoName"></h2>
       <p id="whoSays"></p>
-      <p id="whoAbout"></p>
       <p id="whoState"></p>
-      <div id="way" role="group" aria-label="Help with the tools"><button type="button" id="wayGuided" aria-pressed="true">Guided<span>Hints which tool fits</span></button><button type="button" id="wayOwn" aria-pressed="false">On your own<span>You pick every tool</span></button></div>
       <button type="button" id="go">Start</button>
-      <p id="more" hidden><button type="button" id="toPractice">Practise one skill</button> <button type="button" id="toDay">Mouth of the day</button></p>
     </div>
     <nav id="ticks" aria-label="Today's patients"></nav>
-    <p class="fine">Made-up patients. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button></p>
+    <p class="fine"><button type="button" id="hints">Hints on</button> <button type="button" id="calm">Clock on</button> <button type="button" id="sharp" hidden>Sharper picture</button><br>Made-up patients. Not dental advice.</p>
   </div>
 </section>
 
 <section id="progress" hidden>
   <div class="card">
-    <h2>Your progress</h2>
+    <h1>Mirror Hand</h1>
+    <div class="ways" role="group" aria-label="Two ways to play"><button type="button" id="progBack" aria-pressed="false">Patients</button><button type="button" aria-pressed="true">Skills</button></div>
+    <h2>Report card</h2>
     <p id="progSum"></p>
-    <div id="progBars" aria-hidden="true"></div>
-    <p id="progTime"></p>
-    <p id="progSlip"></p>
-    <p id="progSkill"></p>
-    <ol id="progWho"></ol>
-    <p class="truth">These are the game’s own numbers, from the visits finished on this device. They are not a grade.</p>
-    <button type="button" id="progSend">Send to my teacher</button>
-    <button type="button" id="progCopy">Copy as text</button>
-    <button type="button" id="progBack" class="plain">Back to the patients</button>
-    <a class="plain" href="class.html">Are you a teacher? See your class</a>
+    <div id="pracList"></div>
+    <button type="button" id="toDay" class="soft">Mouth of the day</button>
+    <button type="button" id="progSend" class="plain">Send to my teacher</button>
+    <button type="button" id="progCopy" class="plain">Copy as text</button>
+    <a class="plain" href="class.html">For teachers: see your class</a>
     <button type="button" id="wipe" class="plain faint">Start over</button>
   </div>
 </section>
@@ -141,17 +133,8 @@
     <button type="submit">Send my result</button>
     <p id="sendSaid" role="status"></p>
     <textarea id="sendLink" rows="4" readonly hidden aria-label="Your result as text"></textarea>
-    <button type="button" id="sendBack" class="plain">Back to your progress</button>
+    <button type="button" id="sendBack" class="plain">Back</button>
   </form>
-</section>
-
-<section id="practice" hidden>
-  <div class="card">
-    <h2>Practise one skill</h2>
-    <p>Short rounds without a clock. Every round is a new mouth, and it asks for a little more once your hand is steady.</p>
-    <div id="pracList"></div>
-    <button type="button" id="pracBack">Back to the patients</button>
-  </div>
 </section>
 
 <section id="ask" hidden role="alertdialog" aria-labelledby="askHead" aria-describedby="askText">
@@ -165,10 +148,11 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=30"></script>
-<script src="model/crooked.js?v=30"></script>
-<script src="plaque.js?v=30"></script>
-<script src="report.js?v=30"></script>
-<script src="game.js?v=30"></script>
+<script src="model/surface.js?v=31"></script>
+<script src="model/crooked.js?v=31"></script>
+<script src="model/upper.js?v=31"></script>
+<script src="plaque.js?v=31"></script>
+<script src="report.js?v=31"></script>
+<script src="game.js?v=31"></script>
 </body>
 </html>
