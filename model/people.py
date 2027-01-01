@@ -112,7 +112,8 @@ def head(c):
     tag(tube(L2, [.014, .024, .027, .027, .024, .014], 8, 5), shade(skin, .62, .40, .38), .5)
     for q in (0, -1): tag(ball(L2[q], (.030, .018, .030), 6), shade(skin, .74, .52, .48), .55)
     # the open mouth, for when you tap it: a soft D with one clean white band of teeth, and the tongue below
-    GROUP[0] = 'open_' + c['key']; mw, top, dep = .33, -.395, .27; upz = lambda x: top + .05 * (x / mw) ** 2; loz = lambda x: upz(x) - dep * max(0, 1 - abs(x / mw) ** 2.4) ** .62; X = lambda u: mw * sin((u - .5) * pi)
+    GROUP[0] = 'open_' + c['key']; dull = c['worry'] >= 1; mw, top, dep = (.25, -.40, .25) if dull else (.33, -.395, .27); upz = lambda x: top + (-.035 if dull else .05) * (x / mw) ** 2;   # somebody who is worried opens up because you ask, and does not beam
+    loz = lambda x: upz(x) - dep * max(0, 1 - abs(x / mw) ** 2.4) ** .62; X = lambda u: mw * sin((u - .5) * pi)
     tag(patch(lambda u, v: (X(u) * 1.09, (upz(X(u)) + .026) * (1 - v) + (loz(X(u)) - .030) * v), .012, 28, 9, .02), shade(skin, .86, .64, .62), .45)
     tag(patch(lambda u, v: (X(u), upz(X(u)) * (1 - v) + loz(X(u)) * v), .036, 28, 6), '#a8484a', .6)
     tag(patch(lambda u, v: (X(u) * .62, (loz(X(u) * .62) + .012) * (1 - v) + (loz(X(u) * .62) + .012 + dep * .36 * max(0, 1 - (2 * u - 1) ** 2) ** .5) * v), .042, 16, 5, .012), '#ea8f92', .4)
