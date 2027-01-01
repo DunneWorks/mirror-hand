@@ -706,6 +706,9 @@ const DRILLS = {
   105: { name: 'Polish', about: 'Scaled teeth are rough. Smooth them.', tool: 'polisher', start: 2, steps: [{ at: [0], n: 4, ask: 'Rub the stains away.' }, { at: STOOL ? [0, 7] : [0, 2], n: 4, ask: 'One of them in the mirror.' }, { at: STOOL ? [8, 9, 1] : [0, 2, 4], n: 4, trait: 'stain', ask: 'These stains sit deep.' }],
     grow: ['', 'The next round has a mirror in it.', 'The next round has old stains.', 'Smooth all the way.'],
     tip: 'Small circles on the stain, off the gum.' } };
+// The big one: a short visit of its own, tried out first because the owner found every visit the same. One thick piece across the lower front teeth, seen in the mirror. Its lesson is in the
+// hand: going over the top only makes it smooth, and it gives where it ends. It is left out of every list of the five skills, which is why it cannot be counted with the others.
+const BIG = 113; Object.defineProperty(DRILLS, BIG, { enumerable: false, value: { name: 'The big one', about: 'One thick piece behind the lower front teeth.', tool: 'scaler', big: true, steps: [0, 0, 0].map(() => ({ at: [1], n: 0, ask: 'One thick piece. Where would you start?' })), grow: ['', '', '', ''], tip: '' } });
 // The report card: five things a cleaning is made of, each counted from what happened in the mouth. The same five can be practised one by one.
 const SKILLS = [['find', 'Find', 101], ['take', 'Remove', 103], ['mirror', 'Mirror', 102], ['soft', 'Gentle', 104], ['shine', 'Polish', 105]], ROUGH = 4;
 let skills = {}, days = {}, drill = null, task = null, roundDone = false;
@@ -735,10 +738,10 @@ const FORMS = { '': [1.22, .9, .42], wedge: [.86, 1.22, .46], ledge: [2.15, .78,
 const plaque = makePlaque(T, { onSurface, depthAt, gumAt, topAt }); [dye, dyeDeep, dyeHot].forEach(plaque.crust); plaque.soft(stainMat);
 const size = (c, k) => c.mesh.scale.setScalar(k), grownAs = (c, f) => ({ side: c.pl.side, s: c.s, y: c.y, r: c.r * f, form: c.form, layers: c.layers, home: c.home, quat: c.quat });
 let trying = false;   // while the game looks for a fair mouth it only needs to know where the pieces sit. The pieces themselves are made once it has chosen
-function grow(c, f) { if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.mesh.geometry = plaque.shape(grownAs(c, f || 1)); }
+function grow(c, f) { if (c.big) return; if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.mesh.geometry = plaque.shape(grownAs(c, f || 1)); }
 function film(c, f) { if (c.stain.geometry !== lumpGeo) c.stain.geometry.dispose(); c.stain.geometry = plaque.film(grownAs(c, f)); c.filmAt = f; }   // made only once a piece has come off
 function unlay() { for (const c of chips) if (c.mesh) for (const m of [c.mesh, c.stain]) { m.removeFromParent(); if (m.geometry !== lumpGeo) m.geometry.dispose(); } }
-const wide = c => Math.max(1, FORMS[c.form === 'ledge' && c.layers < 2 ? 'thin' : c.form || ''][0] / 1.22), matOf = c => c.layers > 1 ? dyeDeep : dye;
+const wide = c => Math.max(1, FORMS[c.form === 'ledge' && c.layers < 2 ? 'thin' : c.form || ''][0] / 1.22), matOf = c => c.big ? HUGE.mat : c.layers > 1 ? dyeDeep : dye;
 function putChip(pl, s, y, rr, deep, form) {
   if (trying) return void chips.push({ pl, s, y, r: rr, state: deep ? 0 : 1 });
   const m = add(lumpGeo, form === 'ledge' ? dyeDeep : dye, jaws[pl.up]), quat = facing(pl.side, s, y, new T.Quaternion()), turn = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (s * 7.3 + y * 3.1) % 6.28); quat.multiply(turn);  // every piece lies flat on its tooth, turned its own way
@@ -759,8 +762,40 @@ const spread = () => { const z = { gaps: 0, front: 0, back: 0, face: 0 }; for (c
 const USUAL = {};
 function fairMouth(p) { const u = USUAL[p], z = spread(), n = chips.length, hid = chips.filter(c => c.state === 0).length, by = PLACES.map(pl => chips.filter(c => c.pl === pl).length);
   return n >= u.n * .88 && n <= u.n * 1.12 && Math.min(...by.slice(0, 6)) >= 1 && hid >= Math.max(1, u.hid * .6) && hid <= u.hid * 1.5 + 1 && z[weak] >= u.z * .85; }
+const HUGE = { ends: [-9.4, 9.4], cut: [-4.8, 4.7], mat: null, hook: null, k: 0, tick: 0, crk: {}, burn: 0, lost: 0, said: 0, rub: 0, wait: 0 }, bigOn = () => !!drill && !!drill.big;
+const crackMat = new T.MeshBasicMaterial({ color: 0x2b1709, transparent: true, opacity: .82, side: T.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -8 });
+const chunkMat = new T.MeshStandardMaterial({ color: 0x5e3f22, roughness: 1, envMapIntensity: .2, side: T.DoubleSide, bumpMap: crustRelief, bumpScale: .3 });   // on its way out: the same brown, solid from behind too
+function layBig() { const pl = PLACES[1], [A, B] = HUGE.ends, [l, m] = HUGE.cut; Object.assign(HUGE, { hook: null, k: 0, tick: 0, crk: {}, burn: 0, lost: 0, said: 0, rub: 0, wait: 0 });
+  if (!HUGE.mat) { HUGE.mat = plaque.crust(new T.MeshStandardMaterial({ roughness: 1, envMapIntensity: .3, bumpMap: crustRelief, bumpScale: .32 })); HUGE.mat.depthWrite = true; } HUGE.mat.color.copy(dyeDeep.color); HUGE.mat.roughness = 1; HUGE.mat.envMapIntensity = .3;
+  [[A, l], [l, m], [m, B]].forEach(([a, b], i) => { const s = (a + b) / 2; putChip(pl, s, gumAt(0, s) + 2, 1, false, ''); const c = chips[chips.length - 1], o = { side: 0, from: a, to: b, ends: [A, B], home: c.home, quat: c.quat }; if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.big = 'LMR'[i]; c.mesh.geometry = plaque.slab(o); c.mesh.material = HUGE.mat;
+    // the cracks that will run through it: along the break for an end, and right through the middle for the rest. They belong to the side you pull from
+    const y = (s, k) => gumAt(0, s) + k, line = (from, pts) => { const k = new T.Mesh(plaque.crack(o, pts), crackMat); k.userData.from = from; k.geometry.setDrawRange(0, 0); k.visible = false; c.mesh.add(k); };
+    if (i === 0) line('L', [[l - .5, y(l, .5)], [l - .9, y(l, 2)], [l - .4, y(l, 3.6)]]); else if (i === 2) { line('R', [[m + .5, y(m, .5)], [m + .9, y(m, 2)], [m + .4, y(m, 3.6)]]); line('l', [[m + .2, y(m, 2.1)], [m + 2, y(m + 2, 1.5)], [B - 1.4, y(B - 1.4, 1.7)]]); } else { line('l', [[l + .2, y(l, 1.1)], [l + 3, y(l + 3, 2.3)], [0, y(0, 1.6)], [m - 2, y(m - 2, 2.6)], [m - .2, y(m, 2.1)]]); line('l', [[l + 3, y(l + 3, 2.3)], [l + 3.8, y(l + 3.8, 3.9)]]); line('l', [[0, y(0, 1.6)], [.6, y(.6, .5)]]); line('r', [[m - .2, y(m, 1.1)], [m - 3, y(m - 3, 2.3)], [0, y(0, 1.5)], [l + 2, y(l + 2, 2.6)], [l + .2, y(l, 2.1)]]); line('r', [[m - 3, y(m - 3, 2.3)], [m - 3.8, y(m - 3.8, 3.9)]]); } 
+    if (i === 0) line('r', [[l - .2, y(l, 2.1)], [l - 2, y(l - 2, 1.5)], [A + 1.4, y(A + 1.4, 1.7)]]); });
+  for (let i = 0; i < 6; i++) { const s = -8 + 3.2 * i; putChip(pl, s, gumAt(0, s) + 1.7, .95, false, 'thin'); const c = chips[chips.length - 1]; c.state = 3; c.mesh.visible = false; } }
+// where can it be taken? At its two ends, and then where a piece has broken off. take: what comes away there
+function bigEdges() { const at = q => chips.find(c => c.big === q && c.state === 1), L = at('L'), M = at('M'), R = at('R'), [A, B] = HUGE.ends, [l, m] = HUGE.cut, out = []; if (L) out.push({ id: 'L', at: A, dir: 1, take: [L] }); else if (M) out.push({ id: 'l', at: l, dir: 1, take: R ? [M, R] : [M] }); if (R) out.push({ id: 'R', at: B, dir: -1, take: [R] }); else if (M) out.push({ id: 'r', at: m, dir: -1, take: L ? [M, L] : [M] }); return out; }
+function bigPose(h, k) { for (const c of h.take) { const a = arch(c.s), j = HUGE.jolt > 0 ? .09 * (Math.random() - .5) : 0; c.mesh.position.set(c.home.x - a.nx * k * .3 + j, c.home.y + k * .34 + j, c.home.z - a.nz * k * .3); for (const q of c.mesh.children) if (q.userData.from === h.id) { const n = q.geometry.index.count; q.visible = k > .2; q.geometry.setDrawRange(0, Math.ceil(n / 6 * clamp((k - .18) / .72, 0, 1)) * 6); } } }
+function bigLoose() { const h = HUGE.hook; if (!h) return; HUGE.crk[h.id] = Math.max(HUGE.crk[h.id] || 0, Math.min(.9, HUGE.k)); HUGE.hook = null; HUGE.jolt = 0; for (const c of h.take) c.mesh.position.copy(c.home); HUGE.k = 0; }   // the cracks stay, so the next pull is shorter
+function splinter(s, y, hard) { const a = arch(s), m = add(lumpGeo, chunkMat, jaws[0]), z = .16 + Math.random() * (hard ? .42 : .2); m.castShadow = false; m.scale.set(z, z * .7, z * .5); m.rotation.set(Math.random() * 6, Math.random() * 6, 0); m.position.copy(onSurface(0, s, y, 1)); flying.push({ mesh: m, frag: z, life: .7 + Math.random() * .5, vel: V(-a.nx * (4 + 7 * Math.random()) + (Math.random() - .5) * 9, 4 + 12 * Math.random(), -a.nz * (4 + 7 * Math.random())) }); }
+function bigWork(went) { const h = HUGE.hook, up = tip.y - gumAt(0, tip.s); worked = true; HUGE.jolt = 0;
+  if (!h) { const e = bigEdges().find(q => { const d = (tip.s - q.at) * q.dir; return d > -2.3 && d < 1.3 && up < 2.5; });
+    if (e) { HUGE.hook = e; HUGE.low = tip.y; HUGE.k = 0; HUGE.tick = 0; HUGE.need = (e.take[0].big === 'M' ? 3.5 : 1.9) * (1 + .3 * HUGE.burn) * (1 - .45 * (HUGE.crk[e.id] || 0)); HUGE.need = Math.min(HUGE.need, .74 * (Math.min(topAt(0, tip.s - 1), topAt(0, tip.s), topAt(0, tip.s + 1)) - .2 - tip.y)); buzz(10); tone(150, 120, .08, .12); return; }
+    // over the top: it gets smooth and shiny, and nothing comes off
+    const on = chips.some(c => c.big && c.state === 1 && tip.s > (c.big === 'L' ? HUGE.ends[0] : c.big === 'M' ? HUGE.cut[0] : HUGE.cut[1]) && tip.s < (c.big === 'L' ? HUGE.cut[0] : c.big === 'M' ? HUGE.cut[1] : HUGE.ends[1])) && up < 5; if (!on || !went) return;
+    HUGE.burn = Math.min(1, HUGE.burn + went * .011); HUGE.mat.roughness = 1 - .62 * HUGE.burn; HUGE.mat.envMapIntensity = .3 + .7 * HUGE.burn; HUGE.lost += went; HUGE.rub += went; if (HUGE.rub > 1.7) { HUGE.rub = 0; tone(520 + 160 * HUGE.burn, 460, .05, .035); }
+    if (HUGE.lost > [26, 62, 110][HUGE.said]) { toast(['It only gets smoother.', 'Where does it end?', 'Try it here.'][HUGE.said], 2400); if (HUGE.said++ === 2) for (const q of bigEdges()) glint(inRoom(0, q.at + q.dir * .4, gumAt(0, q.at) + 1, 1.2)); } return; }
+  if (Math.abs(tip.s - h.at) > 3.8) return bigLoose(); HUGE.low = Math.min(HUGE.low, tip.y); const k = HUGE.k = (tip.y - HUGE.low) / HUGE.need, steps = [.2, .4, .58, .74, .88];
+  while (HUGE.tick < steps.length && k > steps[HUGE.tick]) { const n = HUGE.tick++; HUGE.jolt = 1; snap(.1 + .07 * n, 0); buzz(5 + 4 * n); for (let i = 0; i < 1 + (n >> 1); i++) splinter(h.at + h.dir * Math.random() * 1.5, tip.y, false); }
+  if (k < 1) return bigPose(h, k); const whole = h.take[0].big === 'M'; HUGE.hook = null; HUGE.k = 0;
+  for (const c of h.take) { const a = arch(c.s); c.state = 3; c.mesh.material = chunkMat; for (const q of c.mesh.children) q.visible = false; c.vel = V(-a.nx * 7 - h.dir * 1.5, whole ? 9 : 7, -a.nz * 7); c.life = 1; c.slow = h.dir; flying.push(c); }
+  for (let i = whole ? 22 : 7; i > 0; i--) { const a = h.take[0].s, b = h.take[h.take.length - 1].s; splinter(whole ? Math.min(a, b) - 4 + Math.random() * (Math.abs(a - b) + 8) : h.at + h.dir * (3 + 2 * Math.random()), gumAt(0, a) + .5 + 3.5 * Math.random(), whole); }
+  snap(whole ? 1 : .5, whole ? 1 : .35); buzz(whole ? [16, 30, 30, 30, 90] : [14, 20, 26]); ring.position.copy(inRoom(0, tip.s, tip.y, .4)); did.scrape = true;
+  if (!chips.some(c => c.big && c.state === 1)) { for (const c of chips) if (!c.big) { c.state = 2; film(c, 1); c.stain.visible = true; } HUGE.wait = 1.1; } else HUGE.said = Math.min(HUGE.said, 1), HUGE.lost = 0; hud(); }
+function bigRest(dt) { if (HUGE.wait > 0 && (HUGE.wait -= dt) <= 0 && bigOn() && view === 'place') { setTool('polisher'); tone(520, 700, .06, .07); toast('Still a little rough. One sweep?', 2400); } }
 function layChips(patient, visit) {
   const l = luckOf(patient); drill = DRILLS[patient] || null; task = drill ? drill.steps[Math.min(2, skillOf(patient).lv)] : null;
+  if (bigOn()) { layMouth(patient, visit, l); return layBig(); }
   if (drill || visit > 1 || !(lucks[patient] < 0)) return layMouth(patient, visit, l);
   let luck = 0; trying = true; try { { layMouth(patient, 1, 0); USUAL[patient] = { n: chips.length, hid: chips.filter(c => c.state === 0).length, z: spread()[weak] }; }
   for (let k = 0; k < 24; k++) { layMouth(patient, 1, l + k); if (fairMouth(patient)) { luck = l + k; break; } }
@@ -973,6 +1008,9 @@ function wake() { try { if (!ac) ac = new (window.AudioContext || window.webkitA
 function scrape() { if (!ac) return; const n = ac.sampleRate * .07 | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
   const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = b; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.2; g.gain.value = .5; src.connect(f); f.connect(g); g.connect(ac.destination); src.start(); }
 function tone(a, b, len, vol) { if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + len); }
+// tartar that gives: a dry click, and for a whole piece a deep knock below it
+function snap(loud, deep) { if (!ac) return; const t = ac.currentTime, n = ac.sampleRate * (.05 + .16 * deep) | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) { const f = i / n; d[i] = (Math.random() * 2 - 1) * (Math.exp(-f * 16) + (deep && Math.random() < .03 ? .8 * (1 - f) : 0)); }
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = b; f.type = 'highpass'; f.frequency.value = 900 - 450 * deep; g.gain.value = Math.min(.9, loud); src.connect(f); f.connect(g); g.connect(ac.destination); src.start(t); if (deep) tone(190, 52, .1 + .16 * deep, .5 * deep); }
 let hiss = null;
 function hissOn() { if (!ac || hiss) return; const n = ac.sampleRate, b = ac.createBuffer(1, n, n), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); src.buffer = b; src.loop = true; f.type = 'highpass'; f.frequency.value = 3500; g.gain.value = .06; src.connect(f); f.connect(g); g.connect(ac.destination); src.start(); hiss = src; }
@@ -1006,7 +1044,7 @@ const pool = () => unlocked || over() ? ALL : ALL.filter(p => isLive(p) || waiti
 const list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || '';
 let dayOn = 0, bye = false;   // the day the patient in the chair belongs to (0: outside the ten days), and whether that patient has just gone home
 // until the first visit of the first patient is over, the others wait: that visit is where the moves are learned
-const played = () => record.some(seenThrough) || CASES.some((c, i) => mid(i + 1) || (files[i + 1] && files[i + 1].closed)), canPlay = p => p === 1 || unlocked || played();
+const played = () => record.some(seenThrough) || CASES.some((c, i) => mid(i + 1) || (files[i + 1] && files[i + 1].closed)), canPlay = p => p === 1 || p === BIG || unlocked || played();
 // every patient who has not been in yet gets their own throw; who has begun keeps the mouth they came with
 const throwAll = () => { for (let p = 1; p <= CASES.length; p++) if (lucks[p] === undefined && !files[p] && !kept[p] && (p > 1 || played())) throwLuck(p); };
 function keep() { if (patient > CASES.length) return; files[patient] = { visit, last, lastTold, hist, care: { ...care }, told: { ...told } }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); localStorage.setItem('mirrorhand.record', JSON.stringify(record)); } catch (e) {} }
@@ -1075,7 +1113,7 @@ function wrongTool(tool, went) { if (toolHasWork()) return;   // passing over a 
 function toast(text, ms) { const el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms || 900); }
 const here = () => chips.filter(c => c.pl === place), open = pl => chips.filter(c => c.pl === pl && (c.state === 1 || c.state === 2)).length;
 
-const todo = pl => drill ? chips.filter(c => c.pl === pl && c.state === (drill.tool === 'probe' ? 0 : 1)).length : open(pl);
+const todo = pl => drill ? chips.filter(c => c.pl === pl && (c.state === (drill.tool === 'probe' ? 0 : 1) || drill.big && c.state === 2)).length : open(pl);
 const cleanAt = pl => drill ? !todo(pl) : !open(pl) && !crumbs.some(q => q.pl === pl) && !redHere(pl) && !chips.some(c => c.pl === pl && c.state === -1) && !(guided && felt(pl));
 const nextTo = (pl, dir) => PLACES.filter(q => q.side === pl.side && (dir > 0 ? q.lo > pl.hi : q.hi < pl.lo)).sort((a, b) => dir * (a.lo - b.lo))[0];
 // The six places are one way round the mouth: along the outside, round the last back tooth, along the inside, and round the other end back to the start. And at
@@ -1147,7 +1185,7 @@ function layWays() { if (!STOOL) return; const { sx, sy, cx, cy } = readAxes(pla
 function hud() {
   lessonAdvance();
   const n = place ? todo(place) : 0, cr = !!place && crumbs.some(k => k.pl === place);
-  say('where', bye ? byeWhere : view === 'over' || view === 'desk' ? nameOf(patient) + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (n ? ' \u00b7 ' + n + (drill && drill.deep ? ' to find' : ' to do') : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
+  say('where', bye ? byeWhere : view === 'over' || view === 'desk' ? nameOf(patient) + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (bigOn() ? '' : n ? ' \u00b7 ' + n + (drill && drill.deep ? ' to find' : ' to do') : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
   $('nicks').hidden = true; $('home').hidden = intro || view === 'place' || ended; $('where').hidden = view === 'desk'; $('clock').hidden = calm || intro || ended || !!drill;
   if (view === 'place' && !ended) { const ok = cleanAt(place); if (ok && !place.done) gleam(); place.done = ok; }
   // the ways on are always there, quietly; the one that leads to the nearest work stands out once this place is clean. In a practice round only that one shows
@@ -1163,7 +1201,7 @@ function hud() {
     b.setAttribute('aria-label', (all.length > 1 ? pl.name.replace(', outside', '') : pl.name) + (k ? ', ' + k + ' to do' : cr ? ', needs a rinse' : was ? ', checked and clean' : hot ? ', red gum to check' : ', still to check')); });
   // while you choose the advice, each marker shows how many pieces its place had at the start
   if (asking) marks.forEach((b, i) => { const n = chips.filter(c => b.all.includes(c.pl)).length; marks[i].className = 'mark work'; marks[i].innerHTML = String(n); marks[i].setAttribute('aria-label', b.all[0].short + ', ' + n + ' pieces at the start'); });
-  if (drill && !intro && !ended && !roundDone && PLACES.every(cleanAt)) { roundDone = true; setTimeout(endRound, 1100); }
+  if (drill && !intro && !ended && !roundDone && PLACES.every(cleanAt)) { roundDone = true; setTimeout(endRound, bigOn() ? 2000 : 1100); }
   document.body.classList.toggle('placed', view === 'place' && !ended); coach();
 }
 // Changing tools takes a moment, as it does at the chair: you put one down and pick the next one up. For that moment your hand is empty and the booked
@@ -1179,7 +1217,7 @@ function takeTool(k) { if (view !== 'place' || ended) return; if (!swap && k ===
   if (swap && k === kind) { swaps--; tone(430, 520, .05, .05); if (held === kind) { swap = 0; swapTo = ''; } else { swapTo = k; swap = HALF * (1 + inHand); } return hud(); }   // if you had not let go of it yet, it just comes back; otherwise the hand goes and gets it
   swapTo = k; swap = TUNE.swap; swaps++; tone(420, 300, .07, .06); hud(); }
 function setTool(k) { free = false; swap = 0; swapTo = ''; unhook(); hissOff(); press = 0; miss = 0; wrongUntil = 0; kind = held = k; for (const name in shapes) shapes[name].visible = !!place && name === kind + (place.hook ? 1 : 0); hud(); }
-function unhook() { const c = chips.find(c => c.hooked); if (c) { c.hooked = false; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); } }
+function unhook() { bigLoose(); const c = chips.find(c => c.hooked); if (c) { c.hooked = false; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); } }
 const turnA = V(), turnB = V(); function headTurn(k) { const la = turnA.copy(from.tgt).sub(from.pos).length(), lb = turnB.copy(goal.tgt).sub(goal.pos).length(); turnA.divideScalar(la); turnB.divideScalar(lb); const th = Math.acos(clamp(turnA.dot(turnB), -1, 1)); if (th > .001) turnA.multiplyScalar(Math.sin((1 - k) * th)).addScaledVector(turnB, Math.sin(k * th)).divideScalar(Math.sin(th)); cur.tgt.copy(cur.pos).addScaledVector(turnA, la + (lb - la) * k); }   // the eye goes straight from one thing to the other, never past it and back
 function swing(time) { lampWas = lampAt; from.pos.copy(cur.pos); from.tgt.copy(cur.tgt); tk = 0; tkFor = time || .85; }
 // A second test with a newcomer showed the one thing she could not work out: she saw tartar on the next tooth, moved the tool towards it, and it stopped
@@ -1283,7 +1321,7 @@ function moveOn(dx, dy) { if (swap || crossed) return;   // an empty hand does n
   if (view !== 'place' || ended) return;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) * upp / .5)); for (let i = 0; i < n && !ended; i++) step(dx / n, dy / n);
 }
-function step(dx, dy) { if (free) return glide(dx, dy);
+function step(dx, dy) { if (free) return glide(dx, dy); if (HUGE.hook) { dx *= .35; dy *= .5; }   // it holds on: your finger goes twice as far as the tool
   // pushing on past the edge of these teeth for about a thumb's width slides the tool over to the next teeth on the same side of the jaw
   { const to = tip.s + dx * upp, beyond = to - clamp(to, place.lo, place.hi); if (!beyond || beyond * edge < 0) edge = 0; edge += beyond / upp; const dir = Math.sign(edge), need = nextTo(place, dir) ? TUNE.along : TUNE.along * 1.4, ok = dir && !(Math.abs((dir > 0 ? place.hi : place.lo) - fromS) > TUNE.endNear) && !chips.some(c => c.hooked) && maySwipe();
     leaning(dir > 0 ? 'goR' : 'goL', ok ? Math.abs(edge) / need : 0); if (ok && Math.abs(edge) > need) { edge = 0; goAlong(dir); return; } }   // behind the last back tooth it goes round to the other side
@@ -1315,7 +1353,7 @@ function step(dx, dy) { if (free) return glide(dx, dy);
       place.checked = !here().some(q => q.state === 0); place.said = place.checked; toast(place.checked ? drill ? 'That was all of it here.' : 'Found it. Which tool takes it off?' : 'Found one. Is that all of it?', 1800); hud(); }
     if (place.checked && over(1)) wrongTool('scaler', went);   // not while you are still searching: then passing over a lump is part of the sweep
     else if (place.checked && !place.said && y1 < gum + 2.2) { place.swept = (place.swept || 0) + Math.abs(dx * upp); if (place.swept > (place.hi - place.lo) * .55) { place.said = true; toast('Nothing is hiding here.', 1600); hud(); } }
-  } else if (kind === 'scaler') {
+  } else if (kind === 'scaler' && bigOn()) bigWork(went); else if (kind === 'scaler') {
     // which piece is the tip under? The nearest one wins, so brushing past a neighbour never blocks the one you are aiming at.
     let under = null, best = 9;
     for (const c of here()) { if (c.state !== 1) continue; const off = Math.abs(tip.s - c.s); if (off < c.r * 1.1 * wide(c) && off < best && tip.y <= c.y - TUNE.under * c.r && tip.y >= c.y - c.r - .6) { under = c; best = off; } }
@@ -1346,7 +1384,7 @@ function step(dx, dy) { if (free) return glide(dx, dy);
     if (over(1)) wrongTool('scaler', went); else if (onGrit() && !over(2)) wrongTool('spray', went);
     for (const c of here()) if (c.state === 2 && Math.abs(tip.s - c.s) < c.r * 1.5 && Math.abs(tip.y - c.y) < Math.max(1.9, c.r * 1.3)) {
       worked = true; c.rub += went; const k = c.rub / (TUNE.rub * (has('stain') ? 2 : 1)), f = 1 - .65 * Math.min(1, k); if (c.filmAt - f > .05) film(c, f);
-      if (k >= 1) { c.state = 3; c.stain.visible = false; glint(inRoom(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
+      if (k >= 1) { c.state = 3; c.stain.visible = false; glint(inRoom(c.pl.side, c.s, c.y, .5)); buzz(10); if (bigOn()) { const n = chips.filter(q => !q.big && q.state === 3).length; tone(440 * 2 ** (n * 2 / 12), 440 * 2 ** (n * 2 / 12), .35, .16); glint(inRoom(0, c.s, topAt(0, c.s) - 1.6, .5)); } else tone(660, 990, .09, .15); did.polish = true; hud(); } }
   }
 }
 function closeUp() { unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = inChair ? .98 : LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing(); }
@@ -1356,7 +1394,7 @@ function endRound() {
   const was = sk.lv; sk.n++; if (steady) sk.lv = Math.min(3, sk.lv + 1); skills[p] = sk; try { localStorage.setItem('mirrorhand.skills', JSON.stringify(skills)); } catch (e) {} throwLuck(p);
   say('roundHead', drill.deep ? 'You found all ' + n + '.' : drill.start ? 'All ' + n + ' are smooth.' : 'All ' + n + ' are off.');
   say('roundSum', (nicks === 0 ? 'Gum untouched' : nicks === 1 ? 'One touch of the gum' : nicks + ' touches of the gum') + ', ' + clockText(sec) + '.');
-  say('roundNext', steady ? sk.lv > was ? drill.grow[sk.lv] : 'Your hand is still sure.' : drill.tip);
+  if (drill.big) { say('roundHead', 'The big one is off.'); say('roundNext', 'A thick piece gives at its edge. Over the top you only make it smooth.'); } else say('roundNext', steady ? sk.lv > was ? drill.grow[sk.lv] : 'Your hand is still sure.' : drill.tip);
   $('report').hidden = true; $('round').hidden = false; tone(520, 780, .25, .25); hud(); cardTimer = setTimeout(() => { $('done').hidden = false; if (steady && !CALMER.matches && !inChair) spinAt += 2 * Math.PI; }, 900);
 }
 // did it help, what you told them last time? Counted in the place the advice was about, when they came in then and when they came in now
@@ -1429,7 +1467,7 @@ const marks = GROUPS.map(own => { const all = own.map(i => PLACES[i]), pl = all[
 // ---- finger
 const finger = $('finger'); let pid = null, lx = 0, ly = 0, sx = 0, sy = 0, strayed = false;
 // fromS: where along the row this swipe began. stay: it began while the view was still moving, so it cannot take you on a second time.
-let fromS = NaN, stay = false, downAt = 0, leant = ''; const maySwipe = () => mayGo() && !stay && !worked;
+let fromS = NaN, stay = false, downAt = 0, leant = ''; const maySwipe = () => !bigOn() && mayGo() && !stay && !worked;
 // while you push towards other teeth, the button that leads there lights up first. So you see it coming and can still let go
 function leaning(id, k) { const on = k > .3 ? id : ''; if (on === leant) return; if (leant) $(leant).classList.remove('push'); leant = on; if (on) $(on).classList.add('push'); }
 // A quick flick takes you to the other side from wherever the tool is: away from you when you look from outside, towards you when you look into the mirror. It is read when the
@@ -1599,6 +1637,7 @@ function startRound() { if (drill.start) for (const c of chips) if (c.state === 
 const dayOpen = () => isLive(DAY) && !kept[DAY].done && lucks.day === dayNow();
 function call(p) { if (!intro) return; if (p === DAY) { const d = dayNow(); if (!dayOpen()) { lucks.day = d; lucks[DAY] = -d; setDay(d); dropKept(DAY); } } else if (!isLive(p)) throwLuck(p);
   $('progress').hidden = true; sel = p; seat(p); callIn(); }
+$('toBig').addEventListener('click', () => { wake(); call(BIG); });
 $('toDay').addEventListener('click', () => { wake(); call(DAY); });
 const practice = skillPage;
 $('roundMore').addEventListener('click', () => { wake(); newPatient(patient); startRound(); }); $('roundBack').addEventListener('click', () => { wake(); home(); practice(); });
@@ -1696,7 +1735,8 @@ function frame(now) {
   // help only comes when nothing got better for a while: after two and a half seconds the tool that fits lights up (guided only), after six the thumb ring shows the move
   { let n = crumbs.length + nicks * 7; for (const c of chips) n = (n * 5 + c.state + 1 + (c.hooked ? 3 : 0) + c.layers * 11) % 1000003; const now = view + kind + (place ? place.short : '') + n;
     if (now !== sig) { sig = now; idle = 0; if (nudged || lit) { nudged = lit = false; coach(); } } else if (view === 'place' && !ended && !nudged) { idle += dt; if (idle > 2.5 && !lit) { lit = true; coach(); } if (idle > 6) { nudged = true; coach(); } } }
-  for (const c of flying) { c.life -= dt * 2.6; sink(c.vel, 60 * dt); c.mesh.position.addScaledVector(c.vel, dt); c.mesh.rotation.x += dt * 9; size(c, Math.max(0, c.life)); if (c.life <= 0) c.mesh.visible = false; }
+  bigRest(dt); for (const c of flying) { if (c.slow || c.frag) { c.life -= dt * (c.slow ? .95 : 1.3); sink(c.vel, (c.slow ? 20 : 34) * dt); c.mesh.position.addScaledVector(c.vel, dt); c.mesh.rotation.x += dt * (c.slow ? 1.6 : 7); c.mesh.rotation.y += dt * (c.slow || 3) * .8; c.mesh.scale.setScalar((c.frag || 1) * clamp(c.life * 2.6, 0, 1)); if (c.life <= 0) { c.mesh.visible = false; if (c.frag) c.mesh.removeFromParent(); } continue; }
+    c.life -= dt * 2.6; sink(c.vel, 60 * dt); c.mesh.position.addScaledVector(c.vel, dt); c.mesh.rotation.x += dt * 9; size(c, Math.max(0, c.life)); if (c.life <= 0) c.mesh.visible = false; }
   flying = flying.filter(c => c.life > 0);
   for (const k of washed) { k.life -= dt * 3; sink(k.vel, 40 * dt); k.mesh.position.addScaledVector(k.vel, dt); const f = Math.max(0, k.life); k.mesh.scale.set(.34 * k.r * f, .28 * k.r * f, .16 * k.r * f); if (k.life <= 0) k.mesh.removeFromParent(); }
   washed = washed.filter(k => k.life > 0);
@@ -1756,7 +1796,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => { document.body.classLis
 if (kept.open && isLive(kept.open)) { const p = kept.open; if (p > CASES.length) { sel = p; seat(p); } else pick(p); begin(); if (!ended) toast(drill ? 'Here you were. Everything is as you left it.' : capital(firstOf(p)) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { HEAD, stool: STOOL, MOUTHING: MOUTH, mouthPose, SHUT, hairMat, LENS, BEAM, FILM, CAVE, OPENING, MOUTH: { cheekMat, palateMat, chairTongue, gumMat }, LAMP, measure, JAWS, bend, setJaw, TEETH, MAP, mapOf, get FACE() { return FACE; }, LOOKS, alive, BREATH, GULP, get wet() { return wet; }, set wet(v) { wet = v; }, get suck() { return { on: ejOn, k: ejIn, side: ejSide }; }, ejector, waterTop, WATER: { poolMat, tubeMat, capMat, flowMat }, hold(on) { pid = on ? -7 : null; }, HOME, get hist() { return hist; }, axes: () => ({ ...readAxes(place) }), jaws, lying, goal, inRoom, chairSet, get inChair() { return inChair; }, goJaw: () => goJaw(), rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+if (!kept.open && new URLSearchParams(location.search).has('big')) { call(BIG); tk = 1; cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); }   // from the link straight to the teeth
+window.mirrorHand = { HEAD, HUGE, bigEdges, BIG, stool: STOOL, MOUTHING: MOUTH, mouthPose, SHUT, hairMat, LENS, BEAM, FILM, CAVE, OPENING, MOUTH: { cheekMat, palateMat, chairTongue, gumMat }, LAMP, measure, JAWS, bend, setJaw, TEETH, MAP, mapOf, get FACE() { return FACE; }, LOOKS, alive, BREATH, GULP, get wet() { return wet; }, set wet(v) { wet = v; }, get suck() { return { on: ejOn, k: ejIn, side: ejSide }; }, ejector, waterTop, WATER: { poolMat, tubeMat, capMat, flowMat }, hold(on) { pid = on ? -7 : null; }, HOME, get hist() { return hist; }, axes: () => ({ ...readAxes(place) }), jaws, lying, goal, inRoom, chairSet, get inChair() { return inChair; }, goJaw: () => goJaw(), rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get free() { return free; }, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) moveOn(0, px / n); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) moveOn((s - tip.s) / upp / i, (y - tip.y) / upp / i); },

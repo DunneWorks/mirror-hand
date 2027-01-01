@@ -113,5 +113,25 @@ window.makePlaque = (T, on) => {
         normal = perturbNormalArb( - vViewPosition, normal, vec2( crustAt( vUv + ux, vColor + cx ).x - crustHere.x, crustAt( vUv + uy, vColor + cy ).x - crustHere.x ) * .30, faceDirection ); }`); };
     m.customProgramCacheKey = () => 'crust'; m.needsUpdate = true; return m;
   }
-  return { shape: o => build(o, false), film: o => build(o, true), soft, crust };
+  // ---- one big piece across several teeth, for the visit with the big one. It is made in parts that fit together without a seam: [from, to] is the part, ends are the two ends of
+  // the whole. Where a part was broken off it has a ragged wall; at the two real ends it thins out. thickAt says how far it stands off the tooth there, and where it stops.
+  // between two teeth the gum stands up in a point and the edge dips. The big piece does neither: it runs straight across, over the point of gum
+  const footAt = (side, s) => { const g = on.gumAt(side, s); let low = g; for (let d = -2.4; d <= 2.4; d += .8) low = Math.min(low, on.gumAt(side, s + d)); return g - .62 * (g - low); }, roofAt = (side, s) => { let t = 0; for (let d = -3; d <= 3; d += 1) t = Math.max(t, on.topAt(side, s + d)); return t; };
+  function thickAt(o, s, y) { const gum = footAt(o.side, s), e = Math.sqrt(clamp(Math.min(s - o.ends[0], o.ends[1] - s) / 2.1, 0, 1)), top = Math.min(roofAt(o.side, s) - 2.3, gum + .3 + e * (3.3 + 1.5 * noise(s * .42, 3) + .9 * noise(s * 1.3, 9))), v = clamp((y - gum) / (top - gum), 0, 1);
+    const b = v < .32 ? .7 + .3 * sm(0, .32, v) : Math.sqrt(Math.max(0, 1 - ((v - .32) / .68) ** 2)), fill = clamp((on.depthAt(o.side, s - 1, y) + on.depthAt(o.side, s + 1, y) - 2 * on.depthAt(o.side, s, y)) * .5, 0, 2.2) * Math.sqrt(b) * e;
+    return { top, v, e, b, lift: -.03 + 1.45 * e * b * (.66 + .5 * noise(s * .9, y * .9) + .16 * noise(s * 2.6, y * 2.6)) + fill }; }
+  const jag = (at, y) => .95 * (noise(y * 1.1 + at * 7, at) - .5) + .5 * (noise(y * 3.1 + at * 3, 5) - .5);
+  function slab(o) { const NI = Math.max(6, Math.round((o.to - o.from) / .42)), NJ = 11, wallL = o.from > o.ends[0] + .01, wallR = o.to < o.ends[1] - .01, cols = []; if (wallL) cols.push([0, 1]); for (let i = 0; i <= NI; i++) cols.push([i / NI, 0]); if (wallR) cols.push([1, 1]);
+    const pos = [], col = [], uv = [], idx = [], inv = o.quat.clone().invert();
+    for (const [u, wall] of cols) for (let j = 0; j <= NJ; j++) { let s = o.from + (o.to - o.from) * u; const q = Math.max(0, (j - 1) / (NJ - 1)), gum0 = footAt(o.side, s), y0 = gum0 + .04 + q * (thickAt(o, s, gum0).top - gum0); if (wallL) s += jag(o.from, y0) * clamp(1 - (s - o.from) / 1.6, 0, 1); if (wallR) s += jag(o.to, y0) * clamp(1 - (o.to - s) / 1.6, 0, 1);
+      const gum = footAt(o.side, s), y = gum + .04 + q * (thickAt(o, s, gum).top - gum), K = thickAt(o, s, y), low = wall || j === 0, p = on.onSurface(o.side, s, y, low ? -.03 : K.lift).sub(o.home).applyQuaternion(inv), g1 = noise(s * 1.15, y * 1.15);
+      pos.push(p.x, p.y, p.z); uv.push((s + (low ? K.lift : 0)) / 5.5, y / 5.5); col.push(clamp(.35 + K.b * (.45 + .5 * g1), 0, 1), 1 - sm(.1, 2.4, y - gum), noise(s * 2.2, y * 2.2), (wall ? 1 : sm(.05, .45, K.e)) * (1 - .92 * sm(.86, 1, q))); }
+    const n = NJ + 1; for (let i = 0; i < cols.length - 1; i++) for (let j = 0; j < NJ; j++) { const a = i * n + j; idx.push(a, a + n, a + n + 1, a, a + n + 1, a + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 4)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    let z = 0; const N = g.attributes.normal; for (let k = 0; k < N.count; k++) z += N.getZ(k); if (z < 0) { for (let k = 0; k < idx.length; k += 3) { const q = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = q; } g.setIndex(idx); g.computeVertexNormals(); } return g; }
+  // a crack in it: a thin dark line along [s, y] points that lies on the crust. It is drawn from its start, so it can run on while you pull
+  function crack(o, pts) { const pos = [], idx = [], inv = o.quat.clone().invert(), fine = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 7; k++) { const f = k / 7, s = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f; fine.push([s + .5 * (noise(y * 2.3 + i, s * 1.7) - .5), y + .5 * (noise(s * 2.1, y * 1.9 + i) - .5)]); }
+    fine.forEach(([s, y], i) => { const a = fine[Math.max(0, i - 1)], b = fine[Math.min(fine.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = .11 * (1 - .75 * i / fine.length) + .02, nx = -(b[1] - a[1]) / l * w, ny = (b[0] - a[0]) / l * w; for (const k of [-1, 1]) { const p = on.onSurface(o.side, s + k * nx, y + k * ny, thickAt(o, s, y).lift + .05).sub(o.home).applyQuaternion(inv); pos.push(p.x, p.y, p.z); } if (i) { const c = i * 2; idx.push(c - 2, c - 1, c, c - 1, c + 1, c); } });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; }
+  return { slab, crack, shape: o => build(o, false), film: o => build(o, true), soft, crust };
 };

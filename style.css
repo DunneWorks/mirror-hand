@@ -332,3 +332,4 @@ body.waiting #wait { opacity: 1; visibility: visible; transition: none; }
 #map:not([hidden]) ~ #hint { left: calc(50% + 43px); max-width: min(22em, calc(100% - 114px)); }   /* beside the map, never over it */
 
 body.resting #marks { visibility: hidden; }   /* the patient's mouth is closed: a touch opens it */
+#toBig { margin-bottom: 22px; }
