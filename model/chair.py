@@ -273,6 +273,24 @@ FOLDS = paint.wrinkles(); wrinkle = paint.reader(FOLDS)
 OPENS = 27.0                                                             # the shirt is open at the neck: up to here its front edge, from here on the collar
 
 
+# ---- hair. Without it the forehead went on and on, and everybody looked bald. It lies in two layers, swept back from the hairline; game.js cuts the strands out of it and gives it the patient's colour
+HAIRLINE = through([(-180, 60), (-128, 66), (-100, 71), (-72, 76), (-48, 80), (-24, 77), (0, 75), (24, 76), (48, 80), (72, 76), (100, 71), (128, 66), (180, 60)])      # how far it is from the bridge of the nose, by angle
+
+
+def build_hair():
+    P = Part('hair', 'hair'); NU, NV = 96, 14
+    for layer in range(3):
+        idx = []
+        for i in range(NU + 1):
+            a = lerp(-122, 122, i / NU); k = math.radians(a); d = np.array((sin(k), cos(k))); r0 = HAIRLINE(a) - (0, 1.2, 2.6)[layer] + .7 * sin(a * .09 + layer); side = sm(40, 95, abs(a)); far = lerp(62, 34, side) * max(.04, math.sqrt(max(0, 1 - (max(0, abs(a) - 88) / 34.5) ** 2))); z0 = skin(*(d * r0 + (0, 114))); pts, tints, uvs = [], [], []
+            for j in range(NV + 1):
+                v = j / NV; r = far * sin(v * pi / 2); x, y = d * (r0 + r) + (0, 114); drop = (z0 + 62) * (1 - math.sqrt(max(0, 1 - (r / far) ** 2))); body = lerp(5.5, 8.5, side) * sm(0, 16, r) * (1 + .22 * sin(a * .17 + 1.1) + .16 * sin(a * .43 + layer * 2)) + layer * .7 + 1.1
+                z = max(z0 - drop, skin(x, y) if abs(x) < 80 and y < 231 else -99) + body; pts.append((x, y, z)); k_ = lerp(.9, 1, sm(0, .22, v)) * lerp(1, .5, sm(.6, 1, v)) * (1 - .18 * (layer == 0)); tints.append((k_, k_, k_)); uvs.append((a / 360 * 3 + layer * .37 + .02 * sin(v * 3 + a * .05), v))
+            idx.append(P.ring(pts, tints, uvs))
+        for a, b in zip(idx, idx[1:]): P.skin(a, b, NV + 1, closed=False)
+    face(P, (0, 150, -40)); P.f = [tuple(reversed(f)) for f in P.f]; P.ao = [1.0] * len(P.v); return P
+
+
 def build_rest():
     P = Part('rest', 'cloth'); NX, NY = 150, 92; idx = []; shirt = (.655, .615, .555); xs = [240 * u * (.40 + .60 * abs(u) ** 2.4) for u in (lerp(-1, 1, i / NX) for i in range(NX + 1))]
     def uv(x, y): a = paint.SHIRT; return (clamp((x - a[0]) / (a[1] - a[0]), .002, .998), clamp((y - a[2]) / (a[3] - a[2]), .004, .996) * paint.CUT)
@@ -380,7 +398,7 @@ def main():
     for p in around[:5] + [fold, low, veil, around[7], around[9]]: even(p)
     even(turned[-1])
     for p, q in zip(upper, turned): p.ao = q.ao
-    around += [fold, low, veil]; parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
+    around += [fold, low, veil, build_hair()]; parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
     mats = {n: bpy.data.materials.new(n) for n in {p.mat for p in parts}}; B.to_blender(parts, mats)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'chair.glb'), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True,
                               export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)
