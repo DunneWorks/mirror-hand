@@ -143,7 +143,22 @@ def throat(x, y):
     a = abs(x); r = lerp(47, 62, sm(-80, -118, y)); return lerp(-31, -17, sm(-52, -112, y)) - .8 * r * (1 - math.sqrt(max(0.0, 1 - (a / r) ** 2))) - max(0, a - r) + 1.6 * exp(-((a - lerp(30, 13, sm(-55, -118, y))) / 6) ** 2)
 
 
-def nostril(x, y): return exp(-((abs(x) - 6.6) / 2.9) ** 2 - ((y - 97.5) / 2.5) ** 2)
+def nostril(x, y):
+    """The openings: two slanted ovals under the tip, closer together in front than behind."""
+    a = abs(x); u, v = a - 6.4, y - 96.6; u, v = .86 * u + .5 * v, -.5 * u + .86 * v; return exp(-(u / 3.3) ** 2 - (v / 1.9) ** 2)
+
+
+BRIDGE = through([(-9, 0), (-6.5, 4.5), (-4.5, 12), (-2, 18.5), (1.5, 21.6), (5, 21.2), (10, 18.9), (18, 17.0), (30, 15.2), (44, 11.5), (58, 7), (72, 2)])      # the nose from the side: under the tip, over it, the slight dip above it, up to the glasses
+
+
+def nose(x, y):
+    """One wedge, not three balls: a bridge with sloping sides that widens towards the wings, a broad soft tip, and wings that flow out of it. Only behind the wings is there a real crease."""
+    x = x - .3; a = abs(x); up = y - 103; h = BRIDGE(up); w = through([(-9, 9.5), (0, 11.5), (6, 11.2), (14, 9.2), (26, 8.2), (44, 9.5), (70, 13)])(up); wide = through([(-9, 15), (0, 19.5), (8, 19.5), (18, 16.5), (32, 15), (50, 19), (70, 24)])(up)
+    wedge = h * (.60 * exp(-(a / w) ** 2.2) + .40 * sm(wide, 1.5, a)) + .45 * exp(-((a - 3.6) / 2.8) ** 2 - ((up - .5) / 4.5) ** 2) - .2 * exp(-(a / 1.5) ** 2 - (up / 6) ** 2)
+    lean = (up - 1.5) + .30 * (a - 12); d = math.sqrt(((a - 11.6) / 6.6) ** 2 + (lean / (7.2 if lean < 0 else 10.5)) ** 2); tall = 9.6 if x > 0 else 9.2
+    wing = tall * max(0.0, 1 - d ** 2.2) ** .78 if d < 1 else 0.0; top = both(wedge, wing, 2.0) - 2.0 * math.log(1 + exp(-abs(wedge - wing) / 2.0)) * exp(-max(wedge, wing) / 3)
+    rim = exp(-((d - 1.0) / .2) ** 2); top -= 1.0 * rim * sm(9.5, 14, a) * sm(-6, 1, up) + .45 * rim * sm(13, 9, a) * sm(3, 8, up)                    # the crease: clear behind the wing, hardly there towards the bridge
+    return top - 3.6 * nostril(x + .3, y)
 
 
 def skin(x, y):
@@ -154,15 +169,14 @@ def skin(x, y):
     d = a - FOLD(y); on = sm(-20, 14, y) * sm(110, 100, y); jaw += on * (2.6 * sm(-6, 10, d) * exp(-max(d, 0) / 19) - .9 * exp(-(d / 3.6) ** 2))
     ph = sm(80, 84, y) * sm(97, 90, y); jaw += ph * (1.0 * exp(-((a - 4.6) / 1.9) ** 2) - 1.0 * exp(-(x / 2.5) ** 2))                  # the groove under the nose
     neck = throat(x, y); z = both(jaw, neck, 2.5)
-    up = y - 103; ball = 21 * exp(-(up / (8.0 if up < 0 else 14.5)) ** 2 - (a / 11.5) ** 2); ridge = 14 * sm(-5, 9, up) * sm(66, 8, up) * exp(-(a / lerp(9.0, 7.2, sm(0, 30, up))) ** 2); wing = 13.5 * exp(-((a - 12.4) / 6.9) ** 2 - ((up - 1.5) / 8.2) ** 2)
-    z += both(both(ball, ridge, 2.2), wing, 2.2) - 2.2 * math.log(2) - 2.2 * math.log(1.5) - 1.3 * exp(-((math.hypot(a - 13.0, (up - 2.5) * .8) - 9.8) / 1.8) ** 2) * sm(-6, 4, up) * sm(13, 17, a) - 1.2 * nostril(x, y)      # and the crease round each wing
+    if 88 < y < 180 and a < 42: z += nose(x, y)
     return z
 
 
 def tone(x, y):
     """The colour of the skin: warmer where blood runs close under it, and never quite the same twice."""
     a = abs(x); base = (.79, .535, .43); rosy = .62 * exp(-((a - 46) / 19) ** 2 - ((y - 84) / 27) ** 2) + .55 * exp(-(x / 15) ** 2 - ((y - 102) / 12) ** 2) + .32 * exp(-(x / 16) ** 2 - ((y + 27) / 12) ** 2)
-    c = lerp3(base, (.795, .445, .365), rosy); m = 1 + .022 * sin(x * .21 + 1.3 * sin(y * .13)) + .022 * sin(y * .27 + 1.7 * sin(x * .11)); red = .05 * sin(x * .16 + 2.1 * sin(y * .09)) * sin(y * .19 + 1.4 * sin(x * .13) + 1); c = (c[0], c[1] * (1 - red), c[2] * (1 - red)); m *= 1 - .27 * sm(.5, 1.1, a / WIDE(y)) * sm(-60, -20, y); m *= 1 - .30 * sm(-43, -52, y) * sm(-112, -66, y); c = lerp3(c, (c[0], c[1] * .93, c[2] * .9), sm(.6, 1.1, a / WIDE(y)) * sm(-60, -20, y)); return lerp3(tuple(v * m for v in c), (.45, .25, .21), .45 * min(1, nostril(x, y)))
+    c = lerp3(base, (.795, .445, .365), rosy); m = 1 + .022 * sin(x * .21 + 1.3 * sin(y * .13)) + .022 * sin(y * .27 + 1.7 * sin(x * .11)); red = .05 * sin(x * .16 + 2.1 * sin(y * .09)) * sin(y * .19 + 1.4 * sin(x * .13) + 1); c = (c[0], c[1] * (1 - red), c[2] * (1 - red)); m *= 1 - .27 * sm(.5, 1.1, a / WIDE(y)) * sm(-60, -20, y); m *= 1 - .30 * sm(-43, -52, y) * sm(-112, -66, y); c = lerp3(c, (c[0], c[1] * .93, c[2] * .9), sm(.6, 1.1, a / WIDE(y)) * sm(-60, -20, y)); return lerp3(tuple(v * m for v in c), (.36, .17, .14), .8 * min(1, 1.15 * nostril(x, y)))
 
 
 def hollow(x, y, r=4.5):
@@ -171,20 +185,20 @@ def hollow(x, y, r=4.5):
 
 
 def build_face():
-    P = Part('face', 'face'); NT, NL, NS = 264, 15, 62; rows = [[] for _ in range(NL + NS)]; tints = [[] for _ in rows]
+    P = Part('face', 'face'); NT, NL, NS = 312, 15, 84; rows = [[] for _ in range(NL + NS)]; tints = [[] for _ in rows]
     for i in range(NT):
-        t = 2 * pi * i / NT; c, s = cos(t), sin(t); L = np.array(lip(t)); d = np.array(lip(t + .01)) - np.array(lip(t - .01)); out = np.array((d[1], -d[0])); out /= np.hypot(*out); out *= 1 if out[0] * L[0] + out[1] * (L[1] - CY) > 0 else -1
-        full = sm(.04, .92, abs(s)); half = lerp(1.0, 4.5 if s > 0 else 5.3, full); tall = lerp(.7, 3.3 if s > 0 else 4.1, full); corner = exp(-(s / .17) ** 2)
-        if s > 0: half *= 1 - .20 * exp(-(c / .075) ** 2) + .13 * exp(-((abs(c) - .2) / .1) ** 2)       # the small dip in the middle of the upper lip
+        t = 2 * pi * i / NT; t += .42 * cos(t); c, s = cos(t), sin(t); L = np.array(lip(t)); d = np.array(lip(t + .01)) - np.array(lip(t - .01)); out = np.array((d[1], -d[0])); out /= np.hypot(*out); out *= 1 if out[0] * L[0] + out[1] * (L[1] - CY) > 0 else -1
+        full = sm(.04, .92, abs(s)); mid = exp(-(c / .62) ** 4); half = lerp(.9, lerp(2.5, 3.7, mid) if s > 0 else lerp(2.9, 4.6, mid), full); tall = lerp(.7, lerp(2.3, 3.0, mid) if s > 0 else lerp(2.7, 3.9, mid), full); corner = exp(-(s / .17) ** 2)
+        if s > 0: half *= 1 - .24 * exp(-(c / .08) ** 2) + .20 * exp(-((abs(c) - .2) / .11) ** 2)       # the small dip in the middle of the upper lip
         line = (.5 + .5 * sin(37 * t + 1.9 * sin(5 * t))) ** 3 + .7 * (.5 + .5 * sin(53 * t + 2.3 * sin(7 * t + 1))) ** 3                                                   # the fine lines across a lip
         for j in range(NL):
             q = j / (NL - 1); a = lerp(pi * 1.16, .10, q); o = half * (1 + cos(a)); z = L[2] + tall * sin(a) - .3 - .05 * full * line * max(0, sin(a)) - 1.1 * corner * sm(.1, .6, q) * sm(1, .7, q)
-            rows[j].append((L[0] + out[0] * o, L[1] + out[1] * o, z)); k = lerp3((.70, .375, .39), (.715, .43, .425) if s < 0 else (.69, .415, .425), q); tints[j].append(light(tuple(v * (1 - .20 * corner - .045 * line * full) for v in k)))
+            rows[j].append((L[0] + out[0] * o, L[1] + out[1] * o, z)); k = lerp3((.70, .375, .39), (.715, .43, .425) if s < 0 else (.69, .415, .425), q); k = lerp3(k, (.745, .49, .435), .75 * sm(.62, 1, q)); tints[j].append(light(tuple(v * (1 - .20 * corner - .045 * line * full) for v in k)))
         x0, y0, z0 = rows[NL - 1][-1]; X, Y = 80 * spow(c, .72), (192 if s > 0 else 160) * spow(s, .72)
         for j in range(NS):
-            r = ((j + 1) / NS) ** 1.5; x, y = lerp(x0, X, r), lerp(y0, CY + Y, r); far = math.hypot(x - x0, y - y0); roll = .45 * exp(-((far - 1.2) / .9) ** 2) * full
-            z = lerp(z0 - .6 * sm(0, 2.2, far), skin(x, y), sm(0, lerp(9, 14, full), far)) + roll; h = clamp(hollow(x, y) * sm(3, 9, far) * sm(-40, -24, y), -1.2, 2.2)
-            col = lerp3((.74, .465, .415), tone(x, y), sm(.0, 2.0, far)); col = lerp3(col, (.60, .33, .26), .30 * max(0, h)) if h > 0 else lerp3(col, (.95, .74, .63), -.18 * h)
+            q = (j + 1) / NS; r = lerp(q ** 1.5, .075 * sm(0, .2, q) * (q / .2 if q < .2 else 1) + .28 * clamp((q - .12) / .63, 0, 1) + .645 * clamp((q - .7) / .3, 0, 1) ** 1.6, sm(.5, .85, s)); x, y = lerp(x0, X, r), lerp(y0, CY + Y, r); far = math.hypot(x - x0, y - y0); roll = .45 * exp(-((far - 1.2) / .9) ** 2) * full
+            z = lerp(z0 - .6 * sm(0, 2.2, far), skin(x, y), sm(0, lerp(9, 14, full), far)) + roll; near = 88 < y < 125 and abs(x) < 24; h = clamp((1.6 * hollow(x, y, 2.6) if near else hollow(x, y)) * sm(3, 9, far) * sm(-40, -24, y), -1.2, 2.2)
+            col = lerp3((.75, .49, .435), tone(x, y), sm(.0, 3.4, far)); col = lerp3(col, (.60, .33, .26), .30 * max(0, h)) if h > 0 else lerp3(col, (.95, .74, .63), -.18 * h)
             rows[NL + j].append((x, y, z)); tints[NL + j].append(light(col))
     idx = [P.ring(a, b, [(q[0] / 30, q[1] / 30) for q in a]) for a, b in zip(rows, tints)]
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)

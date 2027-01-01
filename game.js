@@ -154,7 +154,7 @@ if (!CAST) Object.assign(enamel, { bumpMap: enamelRelief, bumpScale: .075, rough
 
 // ---- the model: teeth, gum and plaster base. model/build.py makes them in Blender and saves them as model/jaw.glb.
 const REAL = !CAST && !new URLSearchParams(location.search).has('model');
-const model = name => new Promise((ok, no) => new T.GLTFLoader().load(name, ok, undefined, no)), wanted = { jaw: model('model/jaw.glb?v=4'), tongue: REAL ? model('model/tongue.glb?v=1') : null, chair: REAL && window.JAW_UP && !new URLSearchParams(location.search).has('tray') ? model('model/chair.glb?v=44') : null, room: REAL ? new Promise(ok => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); setTimeout(() => ok(null), 6000); img.src = 'model/practice.webp?v=26'; }) : null };   // all asked for at once, so the phone waits for the slowest one only
+const model = name => new Promise((ok, no) => new T.GLTFLoader().load(name, ok, undefined, no)), wanted = { jaw: model('model/jaw.glb?v=5'), tongue: REAL ? model('model/tongue.glb?v=1') : null, chair: REAL && window.JAW_UP && !new URLSearchParams(location.search).has('tray') ? model('model/chair.glb?v=48') : null, room: REAL ? new Promise(ok => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); setTimeout(() => ok(null), 6000); img.src = 'model/practice.webp?v=26'; }) : null };   // all asked for at once, so the phone waits for the slowest one only
 for (const k of ['tongue', 'chair']) if (wanted[k]) wanted[k].catch(() => {});
 const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, mark: markMat, tray: trayMat }, made = {};
 { say('hint', 'Getting the chair ready\u2026');
