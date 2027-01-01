@@ -57,10 +57,10 @@ def shell(t, k):
 
 def build_cheek():
     P = Part('cheek', 'cheek'); NT, NK = 120, 66; idx = []
-    under = [lip(2 * pi * i / NT, .9) for i in range(NT)]; idx.append(P.ring([(x, y, z - .5) for x, y, z in under], [light((.95, .70, .69))] * NT, [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in under]))      # a strip that reaches under the lip. Without it a line of the room showed between lip and cheek when you look along them
+    under = [lip(2 * pi * i / NT, .9) for i in range(NT)]; idx.append(P.ring([(x, y, z - .5) for x, y, z in under], [light((.50, .31, .32))] * NT, [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in under]))      # a strip that reaches under the lip. Without it a line of the room showed between lip and cheek when you look along them
     for j in range(NK + 1):
         k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(14, -36, pts[0][2])
-        idx.append(P.ring(pts, [light(lerp3(lerp3((.95, .70, .69), (.55, .345, .355), deep), (.30, .145, .15), sm(-42, -60, p[2]))) for p in pts], [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
+        idx.append(P.ring(pts, [light(lerp3(lerp3(lerp3((.56, .36, .37), (.95, .70, .69), sm(.0, .07, k)), (.55, .345, .355), deep), (.30, .145, .15), sm(-42, -60, p[2]))) for p in pts], [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
     face(P, (0, 30, 10)); return P
 
