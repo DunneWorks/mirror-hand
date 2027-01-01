@@ -2,12 +2,12 @@
 #
 # Why this exists: the game floated a camera to the best spot in front of every tooth. Nobody who cleans teeth has that.
 # They sit beside or behind somebody who lies down, and look into an open mouth from there. So this makes what is around
-# the teeth: the upper row with its palate, the cheeks, the tongue, the soft ring that holds the lips back, and the cloth.
-# There is no face and there are no lips, on purpose: they always looked fake or frightening. Nothing in here is dark.
+# the teeth: the upper row with its palate, the cheeks, the floor, the tongue, and the lower half of a face.
+# First it was a ring and a cloth without a face. That looked like a hole. So now there is the lower half of a face, smooth like a practice head. Nothing in here is dark.
 #
 # Run it from the game folder:   blender -b --python model/chair.py
 # It writes:  model/chair.glb    up_tooth_00..13, up_gum, palate (in the upper jaw's own space, built like a lower jaw: game.js turns them over)
-#                                cheek, ring, film, tongue, cloth (in the space of the lower jaw)
+#                                cheek, floor, tongue, face, rest (in the space of the lower jaw)
 #             model/upper.js     where the surface of the upper teeth is, measured from the model, for the hand
 #
 # The lower jaw and the tools stay as they are (build.py). Lengths are roughly millimetres: x to the patient's left, y from the
@@ -41,17 +41,7 @@ def face(P, toward):
     if (n * m).sum() < 0: P.f = [tuple(reversed(f)) for f in P.f]
 
 
-# ---- the soft ring: a thin silicone tube around the lips, a little thicker below, with a film that runs from it into the mouth
-def build_ring():
-    P = Part('ring', 'ring'); NT, NR = 150, 14; idx = []
-    for i in range(NT):
-        t = 2 * pi * i / NT; p = np.array(lip(t)); d = np.array(lip(t + .01)) - np.array(lip(t - .01)); d /= np.linalg.norm(d)
-        out = np.array((p[0], p[1] - CY, 0.0)); out -= d * out.dot(d); out /= np.linalg.norm(out); up = np.cross(d, out); up *= 1 if up[2] > 0 else -1; r = 2.15 + .25 * sin(t + pi) ** 2
-        idx.append(P.ring([tuple(p + (out * cos(a) * 1.12 + up * sin(a) * .92) * r) for a in (2 * pi * k / NR for k in range(NR))], [(1, 1, 1)] * NR))
-    for a, b in zip(idx, idx[1:] + idx[:1]): P.skin(a, b, NR)
-    P.fix_winding(); return P
-
-
+# ---- the mouth from the inside
 def shell(t, k):
     """The inside of the cheeks: k 0 is the ring, 1 the soft end behind the tongue. A rounded box around both rows, so the gum comes out of it where a real fold would be."""
     c, s = cos(t), sin(t); L = lip(t); z = lerp(L[2] - 1.0, -41.0, k ** .9)
@@ -67,21 +57,9 @@ def build_cheek():
     P = Part('cheek', 'cheek'); NT, NK = 120, 54; idx = []
     for j in range(NK + 1):
         k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(8, -38, pts[0][2])
-        idx.append(P.ring(pts, [light(lerp3((.90, .60, .60), (.80, .44, .47), deep))] * NT, [(i / NT * 9, k * 4) for i in range(NT)]))
+        idx.append(P.ring(pts, [light(lerp3((.95, .73, .71), (.92, .64, .63), deep))] * NT, [(i / NT * 9, k * 4) for i in range(NT)]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
     face(P, (0, 30, 10)); return P
-
-
-def build_film():
-    """The clear sheet between the ring and the gum. It lies just inside the cheek and only shows where the light runs along it."""
-    P = Part('film', 'film'); NT, NK = 120, 10; idx = []
-    for j in range(NK + 1):
-        k = .15 * j / NK; pts = []
-        for i in range(NT):
-            x, y, z = shell(2 * pi * i / NT, k); n = math.hypot(x, y - CY); w = .7 + .25 * sin(2 * pi * i / NT * 23) * sm(.02, .15, k); pts.append((x - x / n * w, y - (y - CY) / n * w, z))
-        idx.append(P.ring(pts, [(1, 1, 1)] * NT))
-    for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
-    face(P, (0, 40, 20)); return P
 
 
 # ---- the palate, in the upper jaw's own space: a vault between the teeth, with the soft ridges behind the front teeth and the line down the middle
@@ -96,7 +74,7 @@ def build_palate():
                 side = 1 if u > 0 else -1; c = at + bow * a ** 1.5 + .7 * sin(a * 7 + n * 2.1 + side); ridge += tall * exp(-((front - c) / .85) ** 2) * sm(.05, .16, a) * sm(.86, .55, a + .05 * n * (side > 0))
             seam = .42 * exp(-(x / .75) ** 2) * sm(2.0, 7.0, front) + .9 * exp(-((x / 1.5) ** 2 + ((front - 3.6) / 2.2) ** 2))
             pts.append((x, y + ridge + seam, z)); soft = sm(Z0 + 24, Z0 + 4, z)
-            tints.append(light(lerp3(lerp3((.93, .70, .69), (.88, .58, .59), a ** 3), (.86, .53, .55), soft))); uvs.append((x / 14, z / 14))
+            tints.append(light(lerp3(lerp3((.96, .78, .76), (.94, .71, .70), a ** 3), (.93, .67, .66), soft))); uvs.append((x / 14, z / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 60, 10)); return P
@@ -113,57 +91,101 @@ def build_tongue():
             groove = .95 * exp(-((u + .03 * sin(z * .16)) / .13) ** 2) * sm(3, 16, front) * sm(Z0 + 3, Z0 + 20, z)
             wave = .28 * sin(z * .31 + u * 3.1) * (1 - a) + .22 * sin(z * .17 - u * 5.0) + .25 * sin(z * .9) * sm(.72, .95, a) * (1 - sm(.97, 1, a))   # soft, never even; the edge shows where the teeth rest against it
             y = -.6 + high * dome - groove + wave * min(1, dome * 2)
-            pts.append((u * half + lean, y, z)); tints.append(light(lerp3((.87, .50, .53), lerp3((.93, .65, .65), (.92, .69, .68), sm(.1, .6, 1 - a)), dome ** 1.6))); uvs.append((z / 14, u * half / 14))
+            pts.append((u * half + lean, y, z)); tints.append(light(lerp3((.92, .64, .64), lerp3((.95, .72, .71), (.95, .75, .73), sm(.1, .6, 1 - a)), dome ** 1.6))); uvs.append((z / 14, u * half / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 200, 0)); return P
 
 
-# ---- the cloth. Folds that somebody draws always look drawn. So this one is a real piece of cloth with a hole in it: Blender lets it fall over a smooth, rounded
-# support and it finds its own folds. The support is not a head: there is no nose and no chin under it, and you can see that there is not.
-def bed(x, y): return 33.0 - 58.0 * (abs(x) / 118) ** 2.3 - 40.0 * (abs(y - CY) / 175) ** 2.2
+# ---- the lower half of a face. A mouth with nothing around it is a hole, and a hole is frightening. So you see whose mouth it is: lips, chin, cheeks, the nose.
+# It is smooth and even on purpose, like the practice head students learn on. Nobody in particular, no pores, no stubble, and the eyes lie outside the picture.
+def curve(pts, v):
+    for (a, p), (b, q) in zip(pts, pts[1:]):
+        if v <= b: return lerp(p, q, sm(a, b, max(a, v)))
+    return pts[-1][1]
 
 
-def build_cloth():
-    from mathutils import noise, Vector
-    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; NT, NR = 200, 66
-    def grid(name, f, nt, nr):
-        v = [f(2 * pi * i / nt, j / nr) for j in range(nr + 1) for i in range(nt)]; q = [(j * nt + i, j * nt + (i + 1) % nt, (j + 1) * nt + (i + 1) % nt, (j + 1) * nt + i) for j in range(nr) for i in range(nt)]
-        me = bpy.data.meshes.new(name); me.from_pydata(v, [], q); me.update(); o = bpy.data.objects.new(name, me); sc.collection.objects.link(o); return o
-    # the sheet is worked out at a tenth of its size (Blender counts in metres), with z up, the way the patient lies
-    S = .01
-    def spot(t, k):
-        a = lip(t, 1.0); r = k ** 1.35; X, Y = 185 * spow(cos(t), .72), 235 * spow(sin(t), .72); x, y = lerp(a[0], X, r), lerp(a[1], CY + Y, r); return x, y, a[2]
-    def start(t, k):
-        x, y, z0 = spot(t, k); n = noise.noise(Vector((x * .021, y * .021, 3.1))) * 5 + noise.noise(Vector((x * .05, y * .05, 9.7))) * 2.2
-        return (x * S, y * S, (lerp(z0 - .6, bed(x, y) + 9 + n, sm(0, .17, k))) * S)
-    low = grid('bed', lambda t, k: (lambda x, y, z: (x * S, y * S, min(bed(x, y), lerp(z - 4.0, 99, sm(0, .2, k))) * S))(*spot(t, k)), 120, 44); low.modifiers.new('c', 'COLLISION'); low.collision.thickness_outer = .008; low.collision.cloth_friction = 12; low.collision.use_culling = False
-    if low.data.polygons[2000].normal.z < 0: low.data.flip_normals()
-    o = grid('sheet', start, NT, NR); g = o.vertex_groups.new(name='pin'); g.add(list(range(NT)), 1.0, 'ADD'); g.add(list(range(NT, 2 * NT)), .7, 'ADD')
-    m = o.modifiers.new('cloth', 'CLOTH'); s = m.settings; s.quality = 8; s.mass = .25; s.tension_stiffness = s.compression_stiffness = 22; s.shear_stiffness = 9; s.bending_stiffness = .35; s.vertex_group_mass = 'pin'; s.shrink_min = -.045; s.air_damping = 2.5
-    m.collision_settings.distance_min = .008; m.collision_settings.use_self_collision = False; m.point_cache.frame_end = 90; sc.frame_end = 90
-    for f in range(1, 91): sc.frame_set(f)
-    me = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.array([tuple(p.co) for p in me.vertices]) / S; faces = [tuple(p.vertices) for p in me.polygons]
-    # the edge of a hole in real cloth is turned over and sewn: a thin rolled rim. And two passes of smoothing take out what is finer than the sheet itself
-    nb = [[] for _ in v]
-    for f in faces:
-        for a, b in zip(f, f[1:] + f[:1]): nb[a].append(b); nb[b].append(a)
-    for _ in range(3): w = np.array([v[n].mean(0) for n in nb]); w[:NT] = v[:NT]; v = v * .5 + w * .5
-    for j, up in ((0, .2), (1, 1.0), (2, .5)): v[j * NT:(j + 1) * NT, 2] += up
-    # at the corners of the mouth the ring lies lower than the cheeks beside it. The cloth is tucked in under the ring all the way round and rises from there
-    for j in range(20):
-        for i in range(NT):
-            q = np.array(lip(2 * pi * i / NT, 1.0)); n = j * NT + i; s0 = np.array(start(2 * pi * i / NT, j / NR)) / S; h = 1 - sm(3, 12, j); v[n, 0] = lerp(v[n, 0], s0[0], h); v[n, 1] = lerp(v[n, 1], s0[1], h)
-            d = math.hypot(v[n, 0] - q[0], v[n, 1] - q[1]); top = q[2] - .5 + .1 * d + .03 * d * d; e = v[n, 2] - top; v[n, 2] = top - (1.2 * math.log(1 + math.exp(-e / 1.2)) if e > -20 else -e)
-    for _ in range(2): w = np.array([v[n].mean(0) for n in nb]); w[:NT] = v[:NT]; v = v * .5 + w * .5
-    P = Part('cloth', 'cloth'); P.v = [tuple(float(c) for c in p) for p in v]; P.f = faces; P.tint = [(1, 1, 1)] * len(v); P.uv = [(float(p[0]) / 20, float(p[1]) / 20) for p in v]; face(P, (0, 40, 900))
-    print('cloth', len(v), 'points, height', round(float(v[:, 2].min())), 'to', round(float(v[:, 2].max())), 'in', round(time.time() - T0, 1), 's'); sys.stdout.flush(); return P
+def skin(x, y):
+    """How high the face lies at a point. The patient is on their back, so the nose is the highest."""
+    a = abs(x); w = curve(((-75, 54), (-35, 60), (0, 67), (45, 73), (95, 75), (170, 72)), y)
+    z = curve(((-95, -14), (-62, -4), (-44, 12), (-30, 27), (-15, 34), (0, 37), (40, 42), (80, 43), (110, 41), (135, 40), (152, 45), (175, 38)), y) - 60 * (a / w) ** 2.5
+    z += 4.5 * exp(-(x / 15) ** 2 - ((y + 25) / 11) ** 2) + 5 * exp(-((a - 46) / 18) ** 2 - ((y - 103) / 17) ** 2)                 # the chin and the cheekbones
+    up = y - 97; ball = 17 * exp(-(up / (8.5 if up < 0 else 15.0)) ** 2 - (a / 10.5) ** 2); ridge = 12.5 * sm(-4, 9, up) * sm(64, 6, up) * exp(-(a / lerp(9.5, 7.5, sm(0, 30, up))) ** 2); nose = math.log(math.exp(ball / 3) + math.exp(ridge / 3) - 1) * 3
+    wing = 9.0 * exp(-((a - 12.5) / 5.4) ** 2 - ((y - 95) / 7.0) ** 2)
+    return z + math.log(math.exp(nose / 2.5) + math.exp(wing / 2.5) - 1) * 2.5 - 1.1 * exp(-(x / 2.6) ** 2) * sm(78, 82, y) * sm(92, 86, y)
+
+
+def build_face():
+    P = Part('face', 'face'); NT, NL, NS = 176, 12, 58; rows = [[] for _ in range(NL + NS)]; tints = [[] for _ in rows]
+    for i in range(NT):
+        t = 2 * pi * i / NT; c, s = cos(t), sin(t); L = np.array(lip(t)); d = np.array(lip(t + .01)) - np.array(lip(t - .01)); out = np.array((d[1], -d[0])); out /= np.hypot(*out); out *= 1 if out[0] * L[0] + out[1] * (L[1] - CY) > 0 else -1
+        full = abs(s) ** .8; half = lerp(1.8, 3.5 if s > 0 else 4.0, full); tall = lerp(1.5, 2.9, full)
+        if s > 0: half *= 1 - .16 * exp(-(c / .07) ** 2) + .10 * exp(-((abs(c) - .2) / .1) ** 2)       # the small dip in the middle of the upper lip
+        for j in range(NL):
+            a = lerp(pi * 1.16, .12, j / (NL - 1)); o = half * (1 + cos(a)); z = L[2] + tall * sin(a) - .3
+            rows[j].append((L[0] + out[0] * o, L[1] + out[1] * o, z)); tints[j].append(light(lerp3((.88, .60, .58), (.84, .55, .52), j / NL)))
+        x0, y0, z0 = rows[NL - 1][-1]; X, Y = 80 * spow(c, .72), (132 if s > 0 else 132) * spow(s, .72)
+        for j in range(NS):
+            r = ((j + 1) / NS) ** 1.45; x, y = lerp(x0, X, r), lerp(y0, CY + Y, r); far = math.hypot(x - x0, y - y0); z = lerp(z0 - .5 * sm(0, 2, far), skin(x, y), sm(0, 15, far))
+            warm = .5 * exp(-((abs(x) - 44) / 20) ** 2 - ((y - 80) / 26) ** 2) + .35 * exp(-(x / 13) ** 2 - ((y - 97) / 12) ** 2)
+            rows[NL + j].append((x, y, z)); tints[NL + j].append(light(lerp3(lerp3((.84, .55, .52), (.90, .70, .60), sm(-.3, 2.4, far)), (.90, .62, .54), warm)))
+    idx = [P.ring(a, b, [(q[0] / 30, q[1] / 30) for q in a]) for a, b in zip(rows, tints)]
+    for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
+    face(P, (0, 40, 900)); return P
+
+
+# ---- the safety glasses every patient gets. They keep the lamp and the splashes out of their eyes, and they spare us a pair of eyes that would only stare
+def build_glasses():
+    F = Part('frame', 'frame'); G = Part('lens', 'lens'); NU, NV = 64, 18; idx = []
+    def at(u, v):
+        a = abs(u); x = 69 * u; lo = 121 + 15 * exp(-(x / 11) ** 2) + 9 * a ** 5; hi = 168 - 5 * a ** 3
+        q = clamp((1 - a) / .07, 0, 1); e = math.sqrt(1 - (1 - q) ** 2); mid = (lo + hi) / 2; y = mid + (v - .5) * (hi - lo) * max(.3, e)
+        return (x, y, 69 - 44 * a ** 2.5 - 7 * ((y - 146) / 24) ** 2)
+    for j in range(NV + 1): idx.append(G.ring([at(lerp(-1, 1, i / NU), j / NV) for i in range(NU + 1)], [(1, 1, 1)] * (NU + 1)))
+    for a, b in zip(idx, idx[1:]): G.skin(a, b, NU + 1, closed=False)
+    face(G, (0, 146, 900))
+    rim = [at(lerp(-1, 1, i / 60), 0) for i in range(61)] + [at(1, j / 8) for j in range(1, 8)] + [at(lerp(1, -1, i / 60), 1) for i in range(61)] + [at(-1, 1 - j / 8) for j in range(1, 8)]
+    def tube(line, r, closed):
+        n = len(line); rings = []
+        for i, p in enumerate(line):
+            a, b = (line[i - 1], line[(i + 1) % n]) if closed else (line[max(0, i - 1)], line[min(n - 1, i + 1)]); d = np.array(b, float) - np.array(a, float); d /= np.linalg.norm(d); s = np.cross(d, (.2, .3, 1)); s /= np.linalg.norm(s); q = np.cross(s, d)
+            rings.append(F.ring([tuple(np.array(p) + (s * cos(k) + q * sin(k)) * r) for k in (2 * pi * m / 8 for m in range(8))], [(1, 1, 1)] * 8))
+        for a, b in zip(rings, rings[1:] + (rings[:1] if closed else [])): F.skin(a, b, 8)
+    tube(rim, 1.5, True)
+    for s in (-1, 1): tube([(s * 67, 148, 27), (s * 73, 147, 20), (s * 77, 145, 8), (s * 78, 142, -14), (s * 77, 138, -38)], 1.7, False)
+    F.fix_winding(); return [F, G]
+
+
+# ---- what the head lies on, and the paper bib over the chest: two calm shapes, so nothing ends in the air
+def build_rest():
+    P = Part('rest', 'cloth'); NX, NY = 48, 60; idx = []
+    for j in range(NY + 1):
+        y = lerp(-330, 330, j / NY); pts = []
+        for i in range(NX + 1):
+            x = lerp(-230, 230, i / NX); chest = sm(-52, -120, y); pts.append((x, y, lerp(-44 + 10 * sm(40, 110, abs(x)), 16 - 46 * (abs(x) / 200) ** 2.2 + 1.3 * sin(x * .05 + y * .03) * sm(20, 90, abs(x)), chest)))
+        idx.append(P.ring(pts, [(1, 1, 1)] * (NX + 1), [(q[0] / 20, q[1] / 20) for q in pts]))
+    for a, b in zip(idx, idx[1:]): P.skin(a, b, NX + 1, closed=False)
+    face(P, (0, 40, 900)); return P
+
+
+# ---- the floor of the mouth. Without it you look past the gum into nothing once the tongue moves over. It also takes up the gum behind the last teeth, where it really goes on into the cheek
+def build_floor():
+    P = Part('floor', 'cheek'); NU, NZ = 44, 60; w, zb, zf = M.inner_width(); ex, ez = B.arch(B.SMAX)[:2]; idx = []
+    for i in range(NZ + 1):
+        z = lerp(-47, zf + 1, i / NZ); behind = sm(ez + 4, ez - 7, z); half = lerp(w(clamp(z, zb, zf)) + 3.0, 37.0, sm(ez + 3, ez - 9, z)); pts, tints = [], []
+        for j in range(NU + 1):
+            u = lerp(-1, 1, j / NU); x = u * half; pad = exp(-((abs(x) - abs(ex)) / 7.5) ** 2) * sm(ez - 15, ez - 4, z) * behind
+            y = 2.2 + 1.8 * (1 - u * u) + 1.1 * exp(-(x / 2.2) ** 2) * sm(-30, -10, z) + 8.0 * pad + 2.5 * sm(ez - 2, ez - 16, z) - 3.0 * (u * u) ** 3 * behind
+            pts.append((x, y, z)); tints.append(light((.94, .71, .70)))
+        idx.append(P.ring(pts, tints, [(q[0] / 14, q[2] / 14) for q in pts]))
+    for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
+    face(P, (0, 300, 0)); return P
 
 
 def main():
-    cloth = build_cloth(); bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
     rng = random.Random(1907); lower = [B.build_tooth(t, i, rng) for i, t in enumerate(B.TEETH)] + [B.build_gum()]
-    around = [build_cheek(), build_ring(), build_film(), build_tongue(), cloth]
+    around = [build_cheek(), build_floor(), build_tongue(), build_face(), build_rest()] + build_glasses()
     B.set_curve(M.UP_RX, M.UP_RZ); B.set_teeth(M.UP_HALF); rng = random.Random(2203)
     upper = [B.build_tooth(t, i, rng, name='up_tooth_%02d') for i, t in enumerate(B.TEETH)] + [B.build_gum(name='up_gum')]; sides = B.measure(upper); palate = build_palate()
     with open(os.path.join(HERE, 'upper.js'), 'w') as f:
@@ -173,10 +195,11 @@ def main():
     # the soft shadow is worked out with everything where it is in the open mouth; the upper pieces are turned over for that and keep only the result
     turned = []
     for p in upper: q = Part(p.name, p.mat, kind=p.kind, sharp=p.sharp); q.v = [M.up(v) for v in p.v]; q.f = [tuple(reversed(f)) for f in p.f]; q.tint = p.tint; q.uv = p.uv; turned.append(q)
-    block = [p for p in around if p.name not in ('film', 'cloth')]; B.paint_shadow(lower + turned + block, reach=15.0, rays=32, floor=.5, only=turned + [p for p in block if p.name != 'ring'])
-    B.paint_shadow([cloth, around[1]], reach=26.0, rays=32, floor=.55, only=[cloth, around[1]])
+    B.paint_shadow(lower + turned + around[:4], reach=13.0, rays=32, floor=.74, only=turned + around[:3])   # light goes far into soft tissue, so nothing in a mouth is as dark as in a box of the same shape
+    B.paint_shadow(around[:5] + around[5:6], reach=26.0, rays=40, floor=.5, only=around[3:5])
+    for p in around[5:]: p.ao = [1.0] * len(p.v)
     for p, q in zip(upper, turned): p.ao = q.ao
-    around[2].ao = [1.0] * len(around[2].v); parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
+    parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
     mats = {n: bpy.data.materials.new(n) for n in {p.mat for p in parts}}; B.to_blender(parts, mats)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'chair.glb'), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True,
                               export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)

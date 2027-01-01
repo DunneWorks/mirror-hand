@@ -170,7 +170,7 @@ body.intro .top, body.intro #hint { display: none; }
 #jaw.want { background: #2f6f69; animation: callout 2.6s ease-in-out infinite; }
 .go[data-at] svg, body.stool #across svg { rotate: var(--turn, 0deg); }
 .go[data-at="top"], .go[data-at="bottom"] { left: 50%; right: auto; margin-left: -33px; width: 66px; height: 48px; }
-.go[data-at="top"] { top: 104px; } .go[data-at="bottom"] { top: auto; bottom: 150px; }
+.go[data-at="top"] { top: 142px; } .go[data-at="bottom"] { top: auto; bottom: 150px; }
 .go[data-at="left"] { left: 4px; right: auto; } .go[data-at="right"] { right: 4px; left: auto; }
 body.stool #ghost[data-show] { rotate: var(--turn, 0deg); }
 #across.want { background: #2f6f69; animation: callout 2.6s ease-in-out infinite; }
