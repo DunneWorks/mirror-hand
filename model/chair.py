@@ -57,6 +57,7 @@ def shell(t, k):
 
 def build_cheek():
     P = Part('cheek', 'cheek'); NT, NK = 120, 66; idx = []
+    under = [lip(2 * pi * i / NT, .9) for i in range(NT)]; idx.append(P.ring([(x, y, z - .5) for x, y, z in under], [light((.95, .70, .69))] * NT, [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in under]))      # a strip that reaches under the lip. Without it a line of the room showed between lip and cheek when you look along them
     for j in range(NK + 1):
         k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(14, -36, pts[0][2])
         idx.append(P.ring(pts, [light(lerp3(lerp3((.95, .70, .69), (.55, .345, .355), deep), (.30, .145, .15), sm(-42, -60, p[2]))) for p in pts], [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
@@ -74,7 +75,7 @@ def build_veil():
             u = lerp(-1, 1, j / NU); a = abs(u); x = u * half; x0, y0, z0 = M.up((x, .5 - 9.7 * max(0.0, 1 - a ** 2.6) ** .8, Z0 + 2.5))
             drop = exp(-(abs(x) / 3.1) ** 2.6); edge = lerp(28.0, 3.0, a ** 2.3) - 9.5 * drop; back = -43.5 + 5.0 * a ** 2
             y = lerp(y0, edge, v) + 1.2 * roll; z = lerp(z0, back, sm(0, 1, v) * .6 + .4 * v) + 1.7 * drop * sm(.55, .9, v) * (1 - roll) - 3.2 * roll
-            far = sm(.5, .95, a); pts.append((x * (1 + .22 * far), y, z - 7.0 * far)); tints.append(light(lerp3(lerp3((.66, .39, .385), (.80, .47, .47), drop * sm(.5, .9, v)), (.44, .235, .24), clamp(.8 * roll + far, 0, 1)))); uvs.append((x / 14, y / 14))
+            far = sm(.5, .95, a); pts.append((x * (1 + .22 * far), y, z - 7.0 * far)); tints.append(light(lerp3(lerp3((.60, .345, .345), (.58, .31, .31), drop * sm(.5, .9, v)), (.44, .235, .24), clamp(.8 * roll + far, 0, 1)))); uvs.append((x / 14, y / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 20, 60)); return P
