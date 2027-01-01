@@ -72,6 +72,7 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 /* the probe button gets a green dot once the gum of this place is checked from end to end */
 #tools button.ok::after { content: ""; position: absolute; right: 10px; top: 9px; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--paper); }
 #tools #back { flex: 0 0 46px; }
+#tools button { min-width: 0; } @media (max-width: 400px) { #tools { left: 9px; right: 9px; gap: 5px; } #tools button { font-size: 12px; border-radius: 16px; } #tools #back { flex-basis: 40px; } }
 #tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 /* the tool you are reaching for fills up while your hand is on its way */
 #tools button.taking { background: linear-gradient(to top, var(--paper) 50%, rgba(247, 246, 240, .2) 50%) 0 0 / 100% 200%; color: var(--ink); animation: taking 1.2s linear forwards; }
