@@ -177,7 +177,8 @@ pc, po = [C], [O]
 for out_, deep, inn in ((-.3, .6, .8), (.3, 1.3, 2.4), (1.5, 1.7, 6)): po.append(line + rad * out_ + np.array([0, 0, -deep])); pc.append(C[at] + np.stack([0 * sgn, .25 * sgn * inn, 0 * sgn - inn], 1))
 # at the upper teeth the upper lip is held out of the way: it goes up and rolls outwards, its inside comes into view, and the skin below the nose is pushed together. The last row stays with the cheek
 hi = lerp(up, 1, sm(4, 0, bd)) * sm(-.12, .45, (O[:base, 1] - 40) / 37 / np.maximum(.2, np.hypot(O[:base, 0] / 36, (O[:base, 1] - 40) / 37))); r_ = np.stack([O[:base, 0] / 36, (O[:base, 1] - 40) / 37], 1); r_ /= np.linalg.norm(r_, axis=1)[:, None]; r_[:, 0] *= .7
-LIFT = np.concatenate([r_ * (9.5 * sm(26, 0, bd) * hi)[:, None], (hi * (5.5 * sm(10, 0, bd) + 1.5 * np.exp(-((bd - 10) / 5) ** 2)))[:, None]], 1); LIFT = calm(LIFT, sm(1, 5, bd) * .5, 4); LIFT = np.concatenate([LIFT] + [LIFT[at] * f for f in (.95, .92, .88)])
+# the push fades over the distance the skin really has when the mouth is open, measured outwards from the lip: counted along the closed face it was more than there was room for, and the skin turned over under the nose
+uo = (np.hypot(O[:base, 0] / 36, (O[:base, 1] - 40) / 37) - 1) * 37; LIFT = np.concatenate([r_ * (9.5 * sm(25, -1, uo) * hi)[:, None], (hi * (5.5 * sm(15, 1, uo)))[:, None]], 1); LIFT = calm(LIFT, sm(1, 5, bd) * .5, 6); LIFT = np.concatenate([LIFT] + [LIFT[at] * f for f in (.95, .92, .88)])
 C, O = np.concatenate(pc), np.concatenate(po); N_ = len(at); put = lambda v, r: v if r == 0 else base + (r - 1) * N_ + num_[v]; tri = T.tolist(); tuv = pu[T].tolist(); su = lambda v: .01 + .98 * (num_[v] / N_); sv = (.036, .027, .017, .006)
 for a, b in edge:
     for r in range(3): A_, B_, C_, D_ = put(a, r), put(b, r), put(b, r + 1), put(a, r + 1); tri += [[B_, A_, D_], [B_, D_, C_]]; tuv += [[(su(b), sv[r]), (su(a), sv[r]), (su(a), sv[r + 1])], [(su(b), sv[r]), (su(a), sv[r + 1]), (su(b), sv[r + 1])]]

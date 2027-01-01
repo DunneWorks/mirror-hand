@@ -309,9 +309,9 @@ def build_rest():
             for j in range(NR + 1):
                 r = j / NR; w = clamp((r - .12) / .88, 0, 1); px, py = a + (out - a) * w ** 1.05; w2 = w * paint.LEAF[1]
                 roll = 9.0 * math.sqrt(max(0.0, 1 - (1 - min(1, w / .26)) ** 2)) * (1 - .62 * sm(.22, 1, w)); curl = 2.6 * sm(.35, 1, w) * sm(.30, 0, q) + 1.0 * sin(q * 7.3 + s) * sm(.3, 1, w); z = chest(px, py) + 1.8 + roll + curl + .7 * wrinkle(px, py) * w
-                if r < .12: k = 1 - r / .12; px, py = a + (a - out) / np.linalg.norm(a - out) * 1.6 * k * sm(0, .2, q); z = chest(a[0], a[1]) + 1.8 - 7.5 * k             # the inside, down to the neck
+                if r < .12: k = 1 - r / .12; px, py = a + (a - out) / np.linalg.norm(a - out) * 1.6 * k * sm(0, .2, q); z = chest(a[0], a[1]) + 1.8 - lerp(3.2, 7.5, sm(0, .25, q)) * k             # the inside, down to the neck
                 if j == NR: z -= 1.7
-                shade = (.60 + .40 * sm(0, .13, r)) * (.72 if j == NR else 1)
+                shade = lerp(lerp(.92, .74, sm(0, .2, q)), 1, sm(0, .13, r)) * (.72 if j == NR else 1)
                 pts.append((s * px, py, z)); tints.append(light(tuple(v * 1.03 * shade for v in shirt))); uvs.append((clamp(q, .002, .998), .74 + (.13 if s > 0 else 0) + .12 * clamp(w, .02, .98)))
             idx.append(P.ring(pts, tints, uvs))
         for a, b in zip(idx, idx[1:]): P.skin(*((b, a) if s > 0 else (a, b)), NR + 1, closed=False)

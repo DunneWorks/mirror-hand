@@ -115,6 +115,8 @@ Since version 60 you see her closed eyes through the safety glasses. `SHEER` in 
 
 Since version 61 her face gets most of the skin picture: the neck used to take half of it, now each eyebrow, eye and lip has about one and a half times the detail in a file of nearly the same size (`ROOM` in the output of `model/head.py`). The eyebrows are single hairs over the painted shape. The pores in `putHead` are scaled to that layout, so change both together. The headrest (`build_seat` in `model/chair.py`) ends in a round edge with a gap in front of it, for every patient: before, neck and collar sank into a flat cushion and their edge was a jagged cut.
 
+Since version 62 a lifted lip meets the skin under the nose without a line. The push of the lift (`LIFT` in `model/head.py`) fades over the distance the skin has with the mouth open (`uo`); before, the skin turned over on itself there. The slit between gum and lip is a deep red instead of black (`vLip` in the cheek lining, `lipHere` in `putHead`), for Anna only. Her hair stays flat on purpose: on every screen tried, the picture ends at her forehead.
+
 ## The bridge in Anna's first visit (since version 57)
 
 Behind Anna's lower front teeth the tartar has grown into one thick piece across several teeth (`bridge` in `CASES`, `layBridge`, `bigWork`). It is part of a normal visit: each chunk counts, leaves crumbs, a rough patch or a small bit, and is rinsed and polished like everything else. `?big` opens that first visit from its beginning and keeps it in the browser tab only, so nothing saved is touched.
