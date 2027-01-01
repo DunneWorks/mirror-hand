@@ -309,7 +309,7 @@ def build_rest():
             for j in range(NR + 1):
                 r = j / NR; w = clamp((r - .12) / .88, 0, 1); px, py = a + (out - a) * w ** 1.05; w2 = w * paint.LEAF[1]
                 roll = 9.0 * math.sqrt(max(0.0, 1 - (1 - min(1, w / .26)) ** 2)) * (1 - .62 * sm(.22, 1, w)); curl = 2.6 * sm(.35, 1, w) * sm(.30, 0, q) + 1.0 * sin(q * 7.3 + s) * sm(.3, 1, w); z = chest(px, py) + 1.8 + roll + curl + .7 * wrinkle(px, py) * w
-                if r < .12: k = 1 - r / .12; px, py = a + (a - out) / np.linalg.norm(a - out) * 1.6 * k; z = chest(a[0], a[1]) + 1.8 - 7.5 * k             # the inside, down to the neck
+                if r < .12: k = 1 - r / .12; px, py = a + (a - out) / np.linalg.norm(a - out) * 1.6 * k * sm(0, .2, q); z = chest(a[0], a[1]) + 1.8 - 7.5 * k             # the inside, down to the neck
                 if j == NR: z -= 1.7
                 shade = (.60 + .40 * sm(0, .13, r)) * (.72 if j == NR else 1)
                 pts.append((s * px, py, z)); tints.append(light(tuple(v * 1.03 * shade for v in shirt))); uvs.append((clamp(q, .002, .998), .74 + (.13 if s > 0 else 0) + .12 * clamp(w, .02, .98)))
@@ -320,9 +320,11 @@ def build_rest():
 
 def build_seat():
     P = Part('seat', 'seat'); idx = []; bed = (.37, .49, .48)
-    for j in range(61):                                                  # the rest the head lies in, a shallow padded bowl with a piped edge
-        y = lerp(-150, 330, j / 60); pts = [(x, y, -50 + 34 * sm(58, 112, abs(x)) * sm(-90, -20, y) - 34 * sm(122, 200, abs(x)) + 2.2 * exp(-((y + 46 - .0016 * x * x) / 2.2) ** 2)) for x in (lerp(-200, 200, i / 80) for i in range(81))]
-        idx.append(P.ring(pts, [light(tuple(v * (1 - .22 * exp(-((p[1] + 42 - .0016 * p[0] ** 2) / 1.6) ** 2)) for v in bed)) for p in pts], [(q[0] / 30, q[1] / 30) for q in pts]))
+    # the rest the head lies in, a shallow padded bowl. It ends in a round edge under the back of the head, and the neck bridges the gap in front of it, as in a real chair: so neck and collar are seen whole and do not sink into a flat cushion
+    edge = lambda x: 15 * sm(40, 190, abs(x)) ** 1.5; gap = lambda x, y: sm(-13, -42, y + edge(x))
+    for y in [lerp(-150, -60, i / 12) for i in range(12)] + [lerp(-60, 4, i / 30) for i in range(30)] + [lerp(4, 330, i / 34) for i in range(35)]:
+        pts = [(x, y, -50 + 34 * sm(58, 112, abs(x)) * sm(-90, -20, y) - 34 * sm(122, 200, abs(x)) - (50 + 30 * sm(58, 112, abs(x))) * gap(x, y) + 1.6 * exp(-((y + 7 + edge(x)) / 1.5) ** 2)) for x in (lerp(-200, 200, i / 80) for i in range(81))]
+        idx.append(P.ring(pts, [light(tuple(v * (1 - .52 * gap(p[0], p[1])) * (1 - .25 * exp(-((p[1] + 3.6 + edge(p[0])) / 1.5) ** 2)) for v in bed)) for p in pts], [(q[0] / 30, q[1] / 30) for q in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, 81, closed=False)
     face(P, (0, -100, 900)); return P
 
