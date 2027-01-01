@@ -90,13 +90,13 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     # the lower jaw again, exactly as the game has it: it is in the way of the light, and the tongue lies inside it
     rng = random.Random(1907)
-    lower = [B.build_tooth(t, i, rng) for i, t in enumerate(B.TEETH)] + [B.build_gum(), B.build_base()]
+    lower = [B.build_tooth(t, i, rng) for i, t in enumerate(B.TEETH)] + [B.build_gum(), B.build_body()]
     tongue = build_tongue()
     # now the upper row, built with the same code and its own sizes
     B.set_curve(UP_RX, UP_RZ); B.set_teeth(UP_HALF)
     rng = random.Random(2203)
     upper = [B.build_tooth(t, i, rng, name='up_tooth_%02d') for i, t in enumerate(B.TEETH)] + [B.build_gum(name='up_gum')]
-    base = B.build_base(); base.name = 'up_base'; base.mat = 'body'
+    base = B.build_body('up_base', 'body')
     for p in upper: flip_in_place(p)
     flip_in_place(base, thin=.5, wide=1.05)
     B.set_curve(LOW_RX, LOW_RZ); B.set_teeth(LOW_HALF)

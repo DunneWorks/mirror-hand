@@ -285,12 +285,52 @@ def build_base():
     P.fix_winding(); return P
 
 
+# ---- the body the teeth stand on, as the game shows it. The gum runs down into it without a seam, it is round where a hand
+# would hold it, and it stands on a slim white foot with a fine groove above it, like a good training model.
+def soft_outline(grow):
+    pts = base_outline()
+    for _ in range(4): pts = [q for (x0, z0), (x1, z1) in zip(pts, pts[1:] + pts[:1]) for q in ((lerp(x0, x1, .25), lerp(z0, z1, .25)), (lerp(x0, x1, .75), lerp(z0, z1, .75)))]   # cut every corner four times: round
+    n = len(pts); seg = [hypot(pts[(i + 1) % n][0] - pts[i][0], pts[(i + 1) % n][1] - pts[i][1]) for i in range(n)]; total = sum(seg); M = 168; out = []; i = 0; run = 0.0
+    for k in range(M):   # the same way round, in even steps
+        want = total * k / M
+        while run + seg[i] < want: run += seg[i]; i += 1
+        t = (want - run) / max(1e-9, seg[i]); q = pts[(i + 1) % n]; out.append((lerp(pts[i][0], q[0], t), lerp(pts[i][1], q[1], t)))
+    nrm = []; cx = sum(p[0] for p in out) / M; cz = sum(p[1] for p in out) / M
+    for k in range(M):
+        a, b = out[k - 2], out[(k + 2) % M]; dx, dz = b[0] - a[0], b[1] - a[1]; l = hypot(dx, dz); nx, nz = dz / l, -dx / l
+        if nx * (out[k][0] - cx) + nz * (out[k][1] - cz) < 0: nx, nz = -nx, -nz
+        nrm.append((nx, nz))
+    return [(x + nx * grow, z + nz * grow) for (x, z), (nx, nz) in zip(out, nrm)], nrm
+
+
+def build_body(name='base', mat='plaster'):
+    P = Part(name, mat, kind=3, sharp=50); out, nrm = soft_outline(1.6); n = len(out); idx = []
+    cx = 0.0; cz = 12.0; end = SMAX + 2.0; line = np.array([arch(-end + i * .5)[:2] for i in range(int(end * 4) + 1)]); rim = np.array(out)
+    DEEP, PINK, FOOT = (.64, .22, .26), (.84, .50, .51), (.86, .87, .85)   # amounts of light, not colours as the eye sees them
+    WIDE, DROP = 6.2, 6.0
+    def at(off, y, tint): idx.append(P.ring([(x + nx * off, y, z + nz * off) for (x, z), (nx, nz) in zip(out, nrm)], [tint] * n))
+    at(-1.0, -14.0, FOOT); at(.35, -13.7, FOOT); at(.8, -13.0, FOOT); at(.8, -10.2, FOOT); at(.5, -9.55, FOOT); at(-.1, -9.3, FOOT)
+    dim = tuple(c * .55 for c in PINK); at(-.75, -9.2, dim); at(-.75, -8.85, dim); at(-.15, -8.7, PINK); at(0, -8.2, PINK); at(0, -7.2, PINK)
+    steps = [(1 - cos(pi / 2 * k / 9)) * .17 for k in range(0, 10)]; g = steps[-1]
+    while g < .97: g += .024; steps.append(min(g, .975))
+    for g in steps:
+        pts, tints = [], []
+        for x, z in out:
+            x, z = cx + (x - cx) * (1 - g), cz + (z - cz) * (1 - g); e = float(np.sqrt(((rim - (x, z)) ** 2).sum(1)).min()) if g > 0 else 0.0; d = float(np.sqrt(((line - (x, z)) ** 2).sum(1)).min())
+            k = clamp(1 - e / WIDE, 0, 1); near = sm(10.5, 5.6, d); y = -.2 + 1.0 * near - DROP * (1 - sqrt(max(0.0, 1 - k * k)))
+            pts.append((x, y, z)); tints.append(lerp3(PINK, DEEP, near * .8))
+        idx.append(P.ring(pts, tints))
+    for a, b in zip(idx, idx[1:]): P.skin(a, b, n)
+    P.fan(idx[-1], P.ring([(cx, -.2, cz)], [PINK]), n, flip=True); P.fan(idx[0], P.ring([(cx, -14.0, cz)], [FOOT]), n)
+    P.fix_winding(); return P
+
+
 # ---- the steel tray the model stands on: a flat plate with a rolled rim. It runs off the sides of a phone screen; you see its back rim.
 def build_tray():
     P = Part('tray', 'tray', sharp=50); HX, ZB, ZF, RC = 78.0, -50.0, 190.0, 14.0; out = []
-    for cx, cz, a0 in ((HX - RC, ZF - RC, 0), (HX - RC, ZB + RC, 1), (-HX + RC, ZB + RC, 2), (-HX + RC, ZF - RC, 3)):   # a rectangle with round corners
-        for k in range(9):
-            a = (a0 + k / 8) * pi / 2; out.append((cx + RC * cos(a), cz - RC * sin(a)))
+    for cx, cz, a0 in ((HX - RC, ZF - RC, 0), (-HX + RC, ZF - RC, 1), (-HX + RC, ZB + RC, 2), (HX - RC, ZB + RC, 3)):   # a rectangle with round corners
+        for k in range(13):
+            a = (a0 + k / 12) * pi / 2; out.append((cx + RC * cos(a), cz + RC * sin(a)))
     n = len(out); cx = sum(p[0] for p in out) / n; cz = sum(p[1] for p in out) / n; nrm = []
     for i in range(n):
         a, b = out[i - 1], out[(i + 1) % n]; dx, dz = b[0] - a[0], b[1] - a[1]; l = hypot(dx, dz); nx, nz = dz / l, -dx / l
@@ -386,7 +426,7 @@ def to_blender(parts, mats):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rng = random.Random(1907)
-    teeth = [build_tooth(t, i, rng) for i, t in enumerate(TEETH)]; gum = build_gum(); base = build_base()
+    teeth = [build_tooth(t, i, rng) for i, t in enumerate(TEETH)]; gum = build_gum(); base = build_body()
     jaw = teeth + [gum, base]
     print('built', sum(len(p.v) for p in jaw), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
     paint_shadow(jaw)

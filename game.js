@@ -66,12 +66,17 @@ const scene = new T.Scene();
   panel(300, 120, dark, 0, 20, -220, 0, 0); panel(90, 260, dark, -200, 60, -110, 0, Math.PI / 2); panel(110, 260, dark, 200, 60, 90, 0, Math.PI / 2); panel(260, 110, dark, 0, 30, 230, 0, 0);
   scene.environment = new T.PMREMGenerator(r).fromScene(env, .03).texture;
 }
-scene.add(new T.HemisphereLight(0xffffff, 0x5f8f8d, .34));
+scene.add(new T.HemisphereLight(0xffffff, 0xa39d9a, .36));
 const sun = new T.DirectionalLight(0xfff6ea, 1.25); sun.castShadow = true;  // the lamp; it turns with you, so every place is lit the same way
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 10, far: 420 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .4;
 const fill = new T.DirectionalLight(0xdfe6ff, .25);  // a second lamp from behind, for the back of the teeth
 scene.add(sun, sun.target, fill, fill.target);
 const floor = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.ShadowMaterial({ color: 0x12302f, opacity: .42 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -15.3; floor.receiveShadow = true; scene.add(floor);
+{ // where the model touches the tray no light gets in: a soft dark edge right under it, so it stands there and does not float
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), k = 256 / 120; x.translate(128, 128); x.scale(k, k); x.translate(0, -14);
+  for (let i = 14; i >= 0; i--) { x.fillStyle = 'rgba(18,48,47,' + (.018 + .0045 * (14 - i)).toFixed(4) + ')'; const g = i * .8; x.beginPath(); x.moveTo(-25 - g, -17 - g * .9); x.lineTo(25 + g, -17 - g * .9); x.quadraticCurveTo(38 + g, -12, 37.5 + g, 14); x.bezierCurveTo(37 + g, 41 + g, 18, 49 + g, 0, 49 + g); x.bezierCurveTo(-18, 49 + g, -37 - g, 41 + g, -37.5 - g, 14); x.quadraticCurveTo(-38 - g, -12, -25 - g, -17 - g * .9); x.fill(); }
+  const m = new T.Mesh(new T.PlaneGeometry(120, 120), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(0, -13.96, 14); m.renderOrder = 1; m.name = 'contact'; scene.add(m); }
+
 // the backdrop: one colour, a little lighter where the table meets the wall, as on a photographer's paper roll
 const room = (() => { const c = document.createElement('canvas'); c.width = 16; c.height = 512; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 512);
   g.addColorStop(0, '#6f9c9a'); g.addColorStop(.42, '#8fb4b1'); g.addColorStop(.56, '#a9c8c4'); g.addColorStop(.7, '#8fb4b1'); g.addColorStop(1, '#6f9c9a'); x.fillStyle = g; x.fillRect(0, 0, 16, 512);
@@ -91,8 +96,8 @@ const GRIP = [[9.3, 16.3], [17.1, 24.1], [24.9, 31.9], [32.7, 39.7]], gripRelief
   return k * (1 - Math.max(tri(x + y), tri(x - y))) * .9 + (1 - k) * (.45 + .1 * rnd2(7, Math.floor(v * 1024))); });
 const CAST = new URLSearchParams(location.search).has('plaster');
 const plaster = new T.MeshStandardMaterial({ color: 0xf1ede4, roughness: .95, metalness: 0, envMapIntensity: .22, vertexColors: true });
-const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xefe4cc, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
-const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe2848f, roughness: .3, metalness: 0, envMapIntensity: .6, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .7, clearcoatRoughness: .18 });  // gum is wet: a thin clear coat over the dimples
+const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xf7eddb, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
+const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe07f8b, roughness: .34, metalness: 0, envMapIntensity: .42, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .7, clearcoatRoughness: .18 });  // gum is wet: a thin clear coat over the dimples
 const steel = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .2, metalness: 1, envMapIntensity: 1.15 });
 const grip = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .3, metalness: 1, envMapIntensity: 1.1, bumpMap: gripRelief, bumpScale: .3 });
 const markMat = new T.MeshStandardMaterial({ color: 0x1b1922, roughness: .5, metalness: .2, envMapIntensity: .5 });
@@ -116,25 +121,33 @@ const tube = (pts, rad, seg) => new T.TubeGeometry(pts.length > 2 ? new T.Catmul
 // ---- the model: teeth, gum and plaster base. model/build.py makes them in Blender and saves them as model/jaw.glb.
 const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, mark: markMat, tray: trayMat }, made = {};
 { say('hint', 'Getting the chair ready\u2026');
-  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/jaw.glb?v=1', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
+  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/jaw.glb?v=4', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
   file.scene.traverse(o => { if (!o.isMesh) return; o.material = MATS[o.material.name] || plaster; o.castShadow = o.receiveShadow = true; });
   for (const o of file.scene.children.slice()) { made[o.name] = o; if (/^(tooth|gum|base|tray)/.test(o.name)) scene.add(o); } made.tray.castShadow = false; }
 // ---- the upper jaw and the tongue. model/mouth.py makes them and saves them as model/mouth.glb.
 // It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has, and a calm tongue. No cheeks, no lips, nothing dark.
 // Add ?model to the address for the plaster model of the lower jaw alone, as the game looked before.
 const REAL = !CAST && !new URLSearchParams(location.search).has('model');
-const bodyMat = new T.MeshPhysicalMaterial({ color: 0xf3c4c6, roughness: .38, metalness: 0, clearcoat: .3, clearcoatRoughness: .3, envMapIntensity: .5, vertexColors: true });
+const bodyMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .42, metalness: 0, clearcoat: .45, clearcoatRoughness: .2, envMapIntensity: .5, vertexColors: true });  // its two colours, pink body and white foot, are in the model
 const tongueMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .5, metalness: 0, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .45, vertexColors: true, bumpMap: gumRelief, bumpScale: .1 });
+// Light goes a little way into gum and enamel before it comes back, so there is no hard line between the lit side and the dark side, and on gum that soft edge is red.
+// This moves the light around the edge by that much for each colour. It costs a phone almost nothing.
+const soften = (m, red, green, blue) => { if (!m.isMeshPhysicalMaterial) return; m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', T.ShaderChunk.lights_physical_pars_fragment.replace(
+  'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+  'vec3 wrapBy = vec3(' + [red, green, blue].map(v => v.toFixed(3)).join(',') + '); reflectedLight.directDiffuse += directLight.color * saturate( ( dot( geometry.normal, directLight.direction ) + wrapBy ) / ( 1.0 + wrapBy ) ) * BRDF_Lambert( material.diffuseColor );'));
+  // the wet coat would mirror the dark wall right at the edge of a tooth and draw a speckled line there
+  sh.fragmentShader = sh.fragmentShader.replace('float dotNVcc = saturate( dot( geometry.clearcoatNormal, geometry.viewDir ) );', 'float dotNVcc = max( .32, dot( geometry.clearcoatNormal, geometry.viewDir ) );'); }; m.customProgramCacheKey = () => 'soft' + red + green + blue; };
 // when you work on the tongue side with the mirror you look down from above, and the upper jaw would be in the way: it fades out for that
 const enamelUp = enamel.clone(), gumUp = gumMat.clone(), bodyUp = bodyMat.clone(); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = true; let upShow = 0;
+for (const m of [gumMat, gumUp, tongueMat]) soften(m, .5, .16, .14); for (const m of [bodyMat, bodyUp]) soften(m, .34, .2, .18); for (const m of [enamel, enamelUp]) soften(m, .22, .2, .17);
 // the upper jaw turns around a hinge behind the back teeth, where a jaw really turns, so it can open further and come back
 const upperJaw = new T.Group(), upInner = new T.Group(), soft = new T.Group(); upperJaw.position.set(0, 14, -52); upInner.position.set(0, -14, 52); upperJaw.add(upInner); scene.add(upperJaw, soft);
 if (REAL) {
-  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/mouth.glb?v=5', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
+  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/mouth.glb?v=8', ok, undefined, no)).catch(e => { say('hint', 'The model of the mouth did not load. Check your connection and open the page again.'); throw e; });
   const M2 = { enamel: enamelUp, gum: gumUp, body: bodyUp, tongue: tongueMat };
   for (const o of file.scene.children.slice()) { if (!o.isMesh) continue; o.material = M2[o.material.name] || bodyMat; o.receiveShadow = true; o.castShadow = false; made[o.name] = o; (/^up_/.test(o.name) ? upInner : soft).add(o); }
   made.base.material = bodyMat;
-}
+} else { made.base.material = made.base.material.clone(); made.base.material.vertexColors = false; }  // in the plaster look the base is plaster all over
 const LEAN0 = REAL ? .70 : .93, LEAN1 = REAL ? .82 : 1.19;   // a real mouth is looked into from the front, through the lips; the teaching model from higher up
 const teeth = JAW.teeth;
 
@@ -784,7 +797,7 @@ function frame(now) {
   const right = tmp.set(1, 0, 0).applyQuaternion(cam.quaternion), fwd = cam.getWorldDirection(tmp2); fwd.y = 0; fwd.normalize();
   sun.position.copy(cur.tgt).addScaledVector(right, -70).addScaledVector(UP, 150).addScaledVector(fwd, -120); sun.target.position.copy(cur.tgt);
   fill.position.copy(cur.tgt).addScaledVector(right, 25).addScaledVector(UP, 60).addScaledVector(fwd, 90); fill.target.position.copy(cur.tgt);
-  for (const k of KINDS) rest[k].visible = !(view === 'place' && kind === k && !swap); rest.mirror.visible = !(view === 'place' && place.side === 0);   // what you hold is not on the tray
+  for (const k of KINDS) rest[k].visible = !intro && !(view === 'place' && kind === k && !swap); rest.mirror.visible = !intro && !(view === 'place' && place.side === 0);   // what you hold is not on the tray
   { const half = view === 'place' ? 60 : 105, sc = sun.shadow.camera; if (sc.right !== half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); sun.shadow.normalBias = .4 * half / 60; } }
   if (view === 'place') { rig.position.copy(goal.M); rig.rotation.y = goal.yaw; tool.rotation.y = goal.yaw; tool.position.copy(onSurface(place.side, tip.s, tip.y, kind === 'spray' ? 2.6 : .15));
     const mist = shapes['spray' + (place.side === 0 ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray' && !swap; mist.scale.setScalar(.9 + Math.random() * .2); if (mist.visible) spout(tool.position, onSurface(place.side, tip.s, tip.y, 0)); }
