@@ -154,7 +154,15 @@ if (REAL) {
   made.base.material = bodyMat;
 } else { made.base.material = made.base.material.clone(); made.base.material.vertexColors = false; }  // in the plaster look the base is plaster all over
 // ---- the patient in the chair, for the start screen (people.js). If the model does not load, the start screen shows the mouth as before.
-const PEOPLE = REAL && window.makePeople ? await window.makePeople(T, { environment: scene.environment, calmer: matchMedia('(prefers-reduced-motion: reduce)'), veil: $('veil'), photos: $('photos'), ring: $('tapHere'), canTap: () => canPlay(sel) && $('progress').hidden && $('ask').hidden }).catch(() => null) : null;
+// A trial behind ?room: nobody sits there. A bright practice lies out of focus behind the table, and the mouth itself is what you look at.
+const EMPTY = REAL && new URLSearchParams(location.search).has('room') ? await (async () => {
+  const img = new Image(); if (!await new Promise(ok => { img.onload = () => ok(true); img.onerror = () => ok(false); img.src = 'people/room.webp?v=26'; })) return null;
+  const tex = new T.Texture(img); tex.minFilter = T.LinearMipmapLinearFilter; tex.needsUpdate = true; const u = { map: { value: tex }, box: { value: new T.Vector4() }, blur: { value: 1 } };
+  const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4( position.xy, 0., 1. ); }',
+    fragmentShader: 'uniform sampler2D map; uniform vec4 box; uniform float blur; varying vec2 at; void main() { vec2 p = box.xy + at * box.zw; vec3 c = vec3( 0. ); float n = 0.; for ( int i = 0; i < 12; i ++ ) { float a = float( i ) * 2.399963, r = sqrt( ( float( i ) + .5 ) / 12. ) * blur * .012; c += texture2D( map, clamp( p + vec2( cos( a ), sin( a ) * 1.65 ) * r, .004, .996 ), blur ).rgb; n += 1.; } c = pow( c / n, vec3( .80 ) ); gl_FragColor = vec4( mix( c, vec3( .90, .94, .93 ), .22 ), 1. ); }' }));
+  m.frustumCulled = false; const sc = new T.Scene(), eye = new T.Camera(); sc.add(m); let near = 0;
+  return { scene: sc, eye, fit(w, h, close) { near += ((close ? 1 : 0) - near) * .12; const H = h * (.42 + .10 * near), s = Math.max(w * 1.02 / img.naturalWidth, H / img.naturalHeight), W = s * img.naturalWidth, G = s * img.naturalHeight, x = (w - W) * (.06 + .10 * near); u.box.value.set(-x / W, 1 - h / G, w / W, h / G); u.blur.value = .55 + 1.1 * near; } }; })() : null;
+const PEOPLE = REAL && !EMPTY && window.makePeople ? await window.makePeople(T, { environment: scene.environment, calmer: matchMedia('(prefers-reduced-motion: reduce)'), veil: $('veil'), photos: $('photos'), ring: $('tapHere'), canTap: () => canPlay(sel) && $('progress').hidden && $('ask').hidden }).catch(() => null) : null;
 const LEAN0 = REAL ? .70 : .93, LEAN1 = REAL ? .82 : 1.19;   // a real mouth is looked into from the front, through the lips; the teaching model from higher up
 const teeth = JAW.teeth;
 
@@ -465,7 +473,7 @@ function draw() {
     r.setRenderTarget(null); rig.visible = true; floor.visible = true; r.setClearColor(GROUND); ring.visible = false;
   } else ring.quaternion.copy(cam.quaternion);
   // while you look at the whole mouth, the patient sits behind the table: first the wall, then the patient, and the table and the teeth over them
-  if (PEOPLE && !ended && PEOPLE.seen) { room.layers.enable(1); cam.layers.set(1); r.render(scene, cam); cam.layers.set(0); room.visible = r.autoClear = false; if (PEOPLE.photo) r.render(PEOPLE.backScene, PEOPLE.backCam); else { r.shadowMap.needsUpdate = true; r.render(PEOPLE.scene, PEOPLE.cam); } r.clearDepth(); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
+  if (PEOPLE && !ended && PEOPLE.seen) { room.layers.enable(1); cam.layers.set(1); r.render(scene, cam); cam.layers.set(0); room.visible = r.autoClear = false; if (PEOPLE.photo) r.render(PEOPLE.backScene, PEOPLE.backCam); else { r.shadowMap.needsUpdate = true; r.render(PEOPLE.scene, PEOPLE.cam); } r.clearDepth(); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else if (EMPTY) { EMPTY.fit(stage.clientWidth, stage.clientHeight, view === 'place' && !intro); r.clear(); room.visible = r.autoClear = false; r.render(EMPTY.scene, EMPTY.eye); r.clearDepth(); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
   ring.visible = true;
 }
 
@@ -950,7 +958,7 @@ function frame(now) {
   // With a patient in the chair the upper jaw stays away: two rows of teeth hanging in the air looked like a body part. What follows is for the look without people.
   // On the start screen the lower jaw lies alone on the tray, so you see the whole of it. When the patient is called in, the upper jaw comes down into place.
   // With the mirror you look down from above, so it lifts out of the way again.
-  if (REAL) { const want = PEOPLE || intro || ended || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = upShow < .62; upperJaw.rotation.x = -(1 - upShow) * .42; }
+  if (REAL) { const want = PEOPLE || EMPTY || intro || ended || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = upShow < .62; upperJaw.rotation.x = -(1 - upShow) * .42; }
   if (past > 0) past *= Math.exp(-dt * 5);
   if (swap > 0) { swap -= dt; if (swap <= 0) { const k = swapTo; setTool(k); inHand = 0; tone(520, 700, .06, .07); buzz(6); } }
   rain(dt);
