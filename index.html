@@ -10,7 +10,7 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body class="intro">
 
@@ -94,11 +94,12 @@
       <p id="whoSays"></p>
       <p id="whoAbout"></p>
       <p id="whoState"></p>
+      <div id="way" role="group" aria-label="Help with the tools"><button type="button" id="wayGuided" aria-pressed="true">Guided<span>Hints which tool fits</span></button><button type="button" id="wayOwn" aria-pressed="false">On your own<span>You pick every tool</span></button></div>
       <button type="button" id="go">Start</button>
       <p id="more" hidden><button type="button" id="toPractice">Practise one skill</button> <button type="button" id="toDay">Mouth of the day</button></p>
     </div>
     <nav id="ticks" aria-label="Today's patients"></nav>
-    <p class="fine">A game in the making with made-up patients. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button></p>
+    <p class="fine">Made-up patients. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button></p>
   </div>
 </section>
 
@@ -112,10 +113,25 @@
     <p id="progSkill"></p>
     <ol id="progWho"></ol>
     <p class="truth">These are the game’s own numbers, from the visits finished on this device. They are not a grade.</p>
+    <button type="button" id="progSend">Send to my teacher</button>
     <button type="button" id="progCopy">Copy as text</button>
     <button type="button" id="progBack" class="plain">Back to the patients</button>
+    <a class="plain" href="class.html">Are you a teacher? See your class</a>
     <button type="button" id="wipe" class="plain faint">Start over</button>
   </div>
+</section>
+
+<section id="send" hidden>
+  <form class="card" id="sendForm" autocomplete="off">
+    <h2>Send to my teacher</h2>
+    <p>Your teacher sees how clean your last visits were, where tartar stayed on, how often you touched the gum, how you chose your tools and how far your practice is. All of it is inside the link you send. We do not store it on any website.</p>
+    <label for="sendName">Your name or initials, so they know it is you</label>
+    <input id="sendName" type="text" maxlength="30" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="send">
+    <button type="submit">Send my result</button>
+    <p id="sendSaid" role="status"></p>
+    <textarea id="sendLink" rows="4" readonly hidden aria-label="Your result as text"></textarea>
+    <button type="button" id="sendBack" class="plain">Back to your progress</button>
+  </form>
 </section>
 
 <section id="practice" hidden>
@@ -138,9 +154,10 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=27"></script>
-<script src="model/crooked.js?v=27"></script>
-<script src="plaque.js?v=27"></script>
-<script src="game.js?v=27"></script>
+<script src="model/surface.js?v=28"></script>
+<script src="model/crooked.js?v=28"></script>
+<script src="plaque.js?v=28"></script>
+<script src="report.js?v=28"></script>
+<script src="game.js?v=28"></script>
 </body>
 </html>

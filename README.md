@@ -4,7 +4,7 @@ A small browser game in the making. A patient sits down in your chair, and nobod
 
 Play it: https://dunneworks.github.io/mirror-hand/
 
-It runs in a phone or laptop browser, with a thumb or a mouse. Nothing is installed and nothing leaves your device; your patients are kept in the browser's own storage.
+It runs in a phone or laptop browser, with a thumb or a mouse. Nothing is installed and nothing leaves your device unless you send your result to a teacher yourself; your patients are kept in the browser's own storage.
 
 It is a game, not dental advice. The mouths, the patients and all the numbers in it are made up for play.
 
@@ -16,17 +16,21 @@ You tap the mouth, or the button, and the view moves down to the teeth. Nobody s
 
 Then you clean. The booked time runs on a clock, because in a practice time is money. When it runs out the visit ends with what you got done, and what stayed on is there again in six months. Tartar comes in three shapes: specks on the face of a tooth, wedges pressed into the gap between two teeth, and thick dark ledges along the gum line at the back and behind the front teeth, which come off in two pulls.
 
-A hard flick past the biting edge takes the tool over the teeth to their other side, from the cheek side to the tongue side and back. Changing tools takes a moment, as it does at the chair: your hand is empty while you put one down and pick up the next, and the booked time runs on. After the very first visit the game no longer hands you a tool when you lean in, so which tool you take and when is your call. The report says how often you changed.
+A hard flick past the biting edge takes the tool over the teeth to their other side, from the cheek side to the tongue side and back. Changing tools takes a moment, as it does at the chair: your hand is empty while you put one down and pick up the next, and the booked time runs on. The game never hands you a tool, so which one you take and when is your call. The report says how often you changed.
 
 Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
 
 No mouth can be learned by heart. What a patient is like stays the same (their weak spot, how they listen, the rule they bring), but where the tartar sits and where the gum is sore is new each time their three visits begin. A mouth only counts as healthy if little came back and your advice helped the weak spot; three careful visits with the right advice always get there.
 
-"Practise one skill" opens three short rounds without a clock: finding what hides under sore gum, working in the mirror, and cleaning between the teeth. Each round is a new mouth and holds only the tool it is about. With at most one touch of the gum, the next round asks for more, up to the thing that makes that skill hard on a real patient (gum that shows no red, teeth that overlap). A level is never lost again.
+"Practise one skill" opens three short rounds without a clock: finding what hides under sore gum, working in the mirror, and cleaning between the teeth. Each round is a new mouth and starts with the tool it is about in your hand. With at most one touch of the gum, the next round asks for more, up to the thing that makes that skill hard on a real patient (gum that shows no red, teeth that overlap). A level is never lost again.
+
+All four tools lie there from the first minute on, and you choose on the start screen how you want to play. "Guided" says in one short line what there is to see and asks ("The gum is red here. What is hiding under it?"). If you stop to think, the tool that fits lights up. "On your own" has no line and no light: a tool that cannot do the job only shows what it does ("The water runs over it. The tartar stays on."), and the report says how many of the tools you picked had something to do. You can switch in the middle of a visit, and everything stays as you left it. Guided is the way it starts.
 
 "Mouth of the day" is one visit, and the same mouth for everyone on that date. Nothing counts the days, and a day you miss costs nothing.
 
-"Your progress" at the top right of the start screen (it reads "3 of 8 healthy" once a mouth is healthy) is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
+"Your progress" at the top right of the start screen (it reads "3 of 8 healthy" once a mouth is healthy) is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text, or sent to a teacher. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
+
+"Send to my teacher" makes a link that carries the result itself: the last visits, where tartar stayed on, touches of the gum, how the tools were chosen and how far the practice is, with the name or initials the student typed. It goes out through whatever app they write to their teacher with. The teacher opens it on `class.html`, or pastes a whole stack of messages there, and gets three answers: where the class leaves tartar, what to practise next, and who could use help, each with a short reason. There is no account and no server: the result is in the part of the link a browser never sends on, and the class is kept in the teacher's own browser only. `class.html?example` shows a made-up class. The limits that decide who could use help are my first guesses, and no dental teacher has checked them.
 
 The clock can be switched off on the start screen ("Play without a clock").
 
@@ -67,6 +71,8 @@ What is made simple on purpose:
 - Chance: each patient has a number (`lucks`) that lays out their mouth, kept with their visits, so a visit you come back to is the same mouth. A number is only used if it makes a fair mouth (`fairMouth`): about as much work as ever, something to do in every place, and the weak spot where this patient has it. The practice rounds are described in `DRILLS`, the mouth of the day in `TODAYS`.
 - `model/practice.webp`: the room behind the table, a practice in daylight, out of focus. It is a small generated picture (4 KB) and turns with the camera. Nobody sits there, on purpose: clay figures and generated photographs of people were both tried and looked fake, so the mouth is what you see. A photograph of a real practice can take its place.
 - `model/crooked.js`: the crowded front teeth of one patient. It only holds how far each tooth is turned and moved, so the phone loads no second model. Made with `blender -b --python model/build.py -- crooked`. How far they are turned was decided by eye, not taken from a dental source.
+- `report.js`: packs a student's result into a link and reads it again. Whatever arrives is checked and cut to size, because anyone can change a link.
+- `class.html`, `class.css`, `class.js`: the teacher's page. `model/class-mouth.webp` on it is a picture taken from the game itself.
 - `plaque.js`: grows every piece of tartar on the spot where it lies. It follows the tooth, fills the gap and stops at the gum. It is a dry crust with a broken edge; the stain it leaves behind is faint.
 - `vendor/`: three.js r147 and its glTF loader (MIT licence, see the notes at the top of those files).
 - `model/mouth.py`: makes the upper jaw and the tongue around that lower jaw. Run it after `build.py` with `blender -b --python model/mouth.py`. It writes `model/mouth.glb` and does not touch the lower jaw or the surface the tip slides on. It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has. A first try with cheeks, lips and a dark throat looked frightening and was thrown out.

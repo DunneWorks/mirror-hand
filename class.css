@@ -1,0 +1,34 @@
+/* The teacher's page. Same table, ink and violet as the game; violet only marks the spot with the most work. */
+:root { --ink: #12302f; --soft: rgba(18, 48, 47, .8); --line: rgba(18, 48, 47, .2); --dye: #6536d6; --paper: #f6faf9; --table: #d1e1de; --text: "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif; accent-color: var(--dye); }
+* { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
+::selection { background: var(--dye); color: #fff; }
+body { background: var(--table); color: var(--ink); font: 500 16px/1.45 var(--text); padding: calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 32px); -webkit-text-size-adjust: 100%; }
+header, main { max-width: 1040px; margin: 0 auto; }
+header { display: flex; justify-content: space-between; gap: 16px; font-size: 16px; line-height: 1.25; } header strong { font-weight: 600; } header span { color: var(--soft); text-align: right; }
+h1 { margin-top: 20px; font: 300 clamp(36px, 9.6vw, 48px)/1.06 var(--text); letter-spacing: -.02em; text-wrap: balance; }
+h2 { margin-top: 30px; font: 600 18px/1.3 var(--text); }
+figure { position: relative; margin: 8px -24px 0; }
+figure img { display: block; width: 100%; height: auto; -webkit-mask: linear-gradient(transparent, #000 16%, #000 84%, transparent), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(transparent, #000 16%, #000 84%, transparent) intersect, linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); }
+figure b { position: absolute; transform: translate(-50%, -50%); min-width: 58px; height: 38px; padding: 0 10px; border-radius: 19px; display: grid; place-items: center; background: #1f403e; border: 2.5px solid var(--paper); color: #fff; font: 700 16px/1 var(--text); font-variant-numeric: tabular-nums; box-shadow: 0 5px 12px rgba(18, 48, 47, .28); }
+figure b.top { background: var(--dye); }
+figure b[data-at="0"] { left: 50.5%; top: 78%; } figure b[data-at="1"] { left: 49%; top: 46%; } figure b[data-at="2"] { left: 84%; top: 32%; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; } dt { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; } dd { margin: 0; }
+.fine { margin-top: 6px; font-size: 14.5px; line-height: 1.4; color: var(--soft); max-width: 62ch; text-wrap: pretty; }
+#next { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 18px; font-weight: 600; line-height: 1.35; text-wrap: pretty; }
+#start { margin-top: 16px; font-size: 17px; max-width: 34em; text-wrap: pretty; }
+#news { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: var(--paper); font-weight: 600; }
+/* one line per student; a tap opens what stands behind it */
+#list ul { list-style: none; padding: 0; margin-top: 8px; border-bottom: 1px solid var(--line); } #list li { border-top: 1px solid var(--line); }
+summary { display: grid; grid-template-columns: minmax(0, 1fr) 84px 50px; align-items: center; gap: 1px 12px; min-height: 62px; padding: 9px 0; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; }
+summary b { font-weight: 600; overflow-wrap: anywhere; } summary span { grid-column: 1; font-size: 14.5px; line-height: 1.3; color: var(--soft); } summary svg { grid-area: 1 / 2 / span 2; width: 84px; height: 34px; overflow: visible; } summary em { grid-area: 1 / 3 / span 2; font: 600 17px/1 var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { summary:hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; } }
+.more { padding: 2px 0 18px; } .more p { font-size: 15.5px; max-width: 60ch; } .more p + p { margin-top: 5px; } .more label { display: block; margin-top: 14px; font-size: 15px; font-weight: 600; }
+input, textarea { width: 100%; margin-top: 6px; padding: 12px 16px; border: 1.5px solid rgba(18, 48, 47, .5); border-radius: 14px; background: var(--paper); color: var(--ink); font: 500 17px/1.35 var(--text); caret-color: var(--dye); resize: vertical; }
+textarea { margin-top: 10px; }
+button { min-height: 54px; padding: 0 26px; border: 0; border-radius: 27px; background: var(--ink); color: var(--paper); font: 600 17px/1.2 var(--text); cursor: pointer; touch-action: manipulation; } button:active { background: #24504e; }
+#add { width: 100%; margin-top: 12px; } #sure button { width: 100%; margin-top: 10px; } #sure { margin-top: 14px; } #sure p { font-weight: 600; } button.soft { background: rgba(18, 48, 47, .1); color: var(--ink); } button.soft:active { background: rgba(18, 48, 47, .2); }
+.links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; margin-top: 8px; } .links button, .more button, #news button { min-height: 44px; padding: 6px 0; background: none; color: var(--ink); font: 500 16px/1.2 var(--text); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(18, 48, 47, .45); } #news button { margin-left: 8px; color: var(--dye); font-weight: 600; } .links button:hover, .more button:hover { text-decoration-color: currentColor; }
+:is(button, input, textarea, summary):focus-visible { outline: 3px solid var(--dye); outline-offset: 3px; border-radius: 14px; }
+/* on a laptop the finding stays in view next to the students */
+@media (min-width: 860px) { main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: 64px; align-items: start; } #news { grid-column: 1 / -1; } #sum { position: sticky; top: 24px; } figure { margin: 14px 0 0; } #rest h2:first-child { margin-top: 26px; } #add, #sure button { width: auto; } #sure button + button { margin-left: 10px; } }
+@media print { body { background: #fff; padding: 0; } #adding, #news { display: none !important; } #sum { position: static; } figure b { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

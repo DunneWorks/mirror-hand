@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d1e1de">
+<title>Mirror Hand, your class</title>
+<meta name="description" content="Where your students leave tartar, what to teach next, and who could use your help. Made from the results they send you from the game Mirror Hand.">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="class.css?v=28">
+</head>
+<body>
+<header><strong>Your class</strong><span id="count"></span></header>
+<main>
+  <p id="news" role="status" hidden><span></span> <button type="button" id="undo" hidden>Undo</button></p>
+  <section id="sum">
+    <h1 id="finding"></h1>
+    <div id="seen" hidden>
+      <figure><img src="model/class-mouth.webp?v=28" width="756" height="420" alt="A model of the lower teeth with tartar between the teeth, on the back teeth and behind the front teeth."><b data-at="0"></b><b data-at="1"></b><b data-at="2"></b></figure>
+      <dl id="key"></dl>
+      <p class="fine" id="outOf"></p>
+    </div>
+    <p id="next" hidden></p>
+    <p id="start" hidden>Your students play Mirror Hand on their own phones. In the game, under “Your progress”, each of them taps “Send to my teacher” and sends you a link. Open the links here, or paste them all at once.</p>
+  </section>
+  <div id="rest">
+    <section id="list"></section>
+    <section id="adding">
+      <h2><label for="paste">Add results</label></h2>
+      <p class="fine" id="pasteHow">Paste the messages your students sent you, as many as you like.</p>
+      <textarea id="paste" rows="3" aria-describedby="pasteHow" spellcheck="false"></textarea>
+      <button type="button" id="add">Add to the class</button>
+      <p class="links"><button type="button" id="example">See an example class</button><button type="button" id="clear" hidden>Remove everyone</button></p>
+      <div id="sure" hidden><p></p><button type="button" id="keepAll">Keep them</button><button type="button" id="dropAll" class="soft">Remove everyone</button></div>
+      <p class="fine">Your class is kept in this browser only. Nobody else can see it, and it is not on your other devices. The numbers are the game’s own. They are not a grade, and no dental teacher has checked them yet.</p>
+    </section>
+  </div>
+</main>
+<script src="report.js?v=28"></script>
+<script src="class.js?v=28"></script>
+</body>
+</html>
