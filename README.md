@@ -43,7 +43,7 @@ What follows practice:
 
 What is made simple on purpose:
 
-- Tartar is shown in purple so that you can see it. Real tartar is yellowish to dark, and the purple dye used in practices colours plaque.
+- Tartar is shown in a beige to brown close to the real thing, all of it near the gum. In the report, what you left on turns dark so that you can find it.
 - One tool called "probe" does both jobs of checking the gum and feeling for tartar. In some countries the second job belongs to a separate tool, the explorer.
 - In a real appointment the whole mouth is probed and charted, not only the red places.
 - Left out: the ultrasonic scaler, suction, cleaning between the teeth by the hygienist, fluoride, X-rays, the upper jaw.

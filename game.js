@@ -1,7 +1,7 @@
 // Mirror Hand: one full cleaning of one patient.
 // Why it exists: the first playable showed one step, scraping in the mirror. That is a feature, not a game.
 // This is the whole visit: a lower jaw with six places to check, three tools, and one clock.
-// What you do: the tartar shows in violet from the start, and you can turn the mouth to see where it is. Tap a place to lean in.
+// What you do: the tartar shows from the start, in its real beige and brown, and you can turn the mouth to see where it is. Tap a place to lean in.
 // Check first, as in a real cleaning: sweep the probe along the gum from one end to the other. Then take the scaler, get under each piece and pull it off without touching the gum. Polish off the stain it leaves.
 // About one piece in four sits at the gum edge where you can't see it. Only the probe finds those.
 // Scraping leaves crumbs on the teeth and dirt on the mirror; the spray washes both away.
@@ -108,13 +108,14 @@ const RING = { probe: 0xf3f1ea, scaler: 0x6536d6, polisher: 0x4fa3b8, spray: 0x3
 // tartar is a rough, chalky crust: a height picture for the light to catch on, and darker specks in the colour
 const noise2 = (u, v, n) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, w = k => ((k % n) + n) % n, a = rnd2(w(i), w(j)), b = rnd2(w(i + 1), w(j)), c = rnd2(w(i), w(j + 1)), d = rnd2(w(i + 1), w(j + 1)), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; };
 const crustRelief = relief(128, 128, (u, v) => .55 * noise2(u, v, 7) + .3 * noise2(u, v, 17) + .15 * noise2(u, v, 41)), crustTone = relief(64, 64, (u, v) => .72 + .28 * noise2(u, v, 11));
-const dye = new T.MeshStandardMaterial({ color: 0x6e3fe0, roughness: .92, envMapIntensity: .25, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
-const dyeDeep = new T.MeshStandardMaterial({ color: 0x35197f, roughness: .95, envMapIntensity: .2, map: crustTone, bumpMap: crustRelief, bumpScale: .32 });   // thick, old tartar is darker
-const dyeHot = new T.MeshStandardMaterial({ color: 0x9a7bff, roughness: .7, envMapIntensity: .4, emissive: 0x2a1470, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
+// The colour of a piece is the tint one layer of it gives the tooth below (plaque.js). Thicker means more layers, so the same beige goes to yellow-brown by itself.
+const dye = new T.MeshStandardMaterial({ color: 0xead3a0, roughness: .92, envMapIntensity: .25, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
+const dyeDeep = new T.MeshStandardMaterial({ color: 0xe6cb94, roughness: .95, envMapIntensity: .2, map: crustTone, bumpMap: crustRelief, bumpScale: .32 });   // thick, old tartar is darker
+const dyeHot = new T.MeshStandardMaterial({ color: 0xb67a42, roughness: .7, envMapIntensity: .4, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
 const bloodMat = new T.MeshPhysicalMaterial({ color: 0x8f1320, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9 }), beadGeo = new T.SphereGeometry(1, 14, 10);
 const mistMat = new T.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: .4, depthWrite: false, side: T.DoubleSide });
-const stainMat = new T.MeshStandardMaterial({ color: 0xc4a57c, roughness: 1, envMapIntensity: .2 });   // a dull tea-brown film: a first tester took the old pale purple stain for tartar and kept scraping it
-const grit = new T.MeshStandardMaterial({ color: 0x8a8794, roughness: 1, envMapIntensity: .2 });   // crumbs are grey grit, for the same reason
+const stainMat = new T.MeshStandardMaterial({ color: 0xd2baa6, roughness: 1, envMapIntensity: .2 });   // a faint, greyish tea film, much paler than the yellow tartar: a first tester took an earlier stain for tartar and kept scraping it
+const grit = new T.MeshStandardMaterial({ color: 0xa9946a, roughness: 1, envMapIntensity: .2, side: T.DoubleSide });   // crumbs, and a piece on its way out: broken tartar, solid
 const add = (geo, mat, parent) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; (parent || scene).add(m); return m; };
 const tube = (pts, rad, seg) => new T.TubeGeometry(pts.length > 2 ? new T.CatmullRomCurve3(pts) : new T.LineCurve3(pts[0], pts[1]), seg || 40, rad, 12, false);
 
@@ -264,7 +265,7 @@ function rain(dt) { let live = false; for (let k = 0; k < DROPS; k++) { const d 
 const ringMat = new T.MeshBasicMaterial({ color: 0x12302f, transparent: true, opacity: 0, depthTest: false });
 const ring = new T.Mesh(new T.TorusGeometry(1, .16, 8, 40), ringMat); ring.renderOrder = 5; scene.add(ring);
 
-// ---- the tartar, shown in the violet of plaque-staining dye. Most of it you can see. Some sits at the gum edge and stays hidden until the probe finds it.
+// ---- the tartar, in its real colour. Most of it you can see. Some sits at the gum edge and stays hidden until the probe finds it.
 const lumpGeo = (() => { const g = new T.IcosahedronGeometry(1, 3), p = g.attributes.position;  // a rough crust, flat on the side that lies on the tooth
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .15 * Math.sin(x * 4.1 + y * 2.3) * Math.cos(z * 3.7 + x * 1.9) + .09 * Math.sin(x * 9.3 - y * 7.1 + z * 5.2) + .05 * Math.cos(y * 13.7 + x * 11.9); p.setXYZ(i, x * k, y * k, (z < 0 ? z * .35 : z) * k); } g.computeVertexNormals(); return g; })();
 // which way the surface faces at a spot, so a piece of tartar can lie flat on it
@@ -350,7 +351,7 @@ function layChips(patient, visit) {  // every patient has their own mouth; the s
       // where they now clean well only every sixth new piece grows, where they clean on some days every second one. Counted, not rolled.
       const zone = zoneOf(pl, s); if (back && zone && care[zone]) { heard[zone]++; if (heard[zone] % (care[zone] === 2 ? TUNE.keep : 2)) continue; }
       const heavy = at >= 1, form = deep ? '' : atGap ? 'wedge' : heavy && up === 0 && rnd() < (has('late') ? .55 : load > 1.1 ? .36 : .18) ? 'ledge' : '';
-      taken.push([s, y]); putChip(pl, s, y, rr, deep, form); } }
+      taken.push([s, y]); putChip(pl, s, low + (y - low) * .2, rr, deep, form); } }   // the plan of the mouth stays as it was, but what sat high on a tooth slides down: plaque grows along the gum
   // ten years without a cleaning: the gum is already sore next to the two biggest lumps of every place
   if (!back && has('late')) for (const pl of PLACES) for (const c of chips.filter(c => c.pl === pl && c.state === 1).sort((a, b) => b.r - a.r).slice(0, 2)) sore.push({ pl, a: Math.max(pl.lo, c.s - 3), b: Math.min(pl.hi, c.s + 3) });
   sore.sort((p, q) => PLACES.indexOf(p.pl) - PLACES.indexOf(q.pl) || p.a - q.a); const joined = [];
@@ -640,7 +641,7 @@ function step(dx, dy) {
         for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6);
           bit(place, cs, cy, c.r); }
         if (!did.thick) { did.thick = true; toast('Only the top came off. What is left of it?', 2200); } hud(); }
-      else if (k >= 1) { c.state = 2; c.hooked = false; c.mesh.material = dye; film(c, 1); c.stain.visible = true; const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
+      else if (k >= 1) { c.state = 2; c.hooked = false; c.mesh.material = grit; film(c, 1); c.stain.visible = true; const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
         for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6); bit(place, cs, cy, c.r); }
         if (sd === 0) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty. What would clear it?', 2200); } }
         hud(); } }
@@ -663,7 +664,7 @@ function step(dx, dy) {
 function end(timeUp, again) {   // again: this visit was already over when the page was closed, so it is shown once more and not counted twice
   if (ended) return; outOfTime = !!timeUp; clockWaits = false; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
   const total = chips.length, off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, hid = chips.filter(c => c.state === 0).length, stuck = chips.filter(c => c.state === 1).length;
-  for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = c.state ? matOf(c) : dyeHot; grow(c, 1.3); c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
+  for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = dyeHot; grow(c, 1.3); c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
   const unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length, clean = Math.max(0, Math.round(100 * (pol + .75 * (off - pol)) / Math.max(1, total)) - TUNE.nickCost * (nicks + extra) - 2 * unr), before = last;
   const used = Math.round(booked - Math.max(0, tLeft)); hist[visit - 1].clean = clean; if (!calm) hist[visit - 1].sec = used;
   if (!again) log.push({ c: clean }); log = log.slice(-6); try { localStorage.setItem('mirrorhand.log', JSON.stringify(log)); } catch (e) {}
@@ -674,7 +675,7 @@ function end(timeUp, again) {   // again: this visit was already over when the p
   const better = !best || clean > best.clean; if (better) { try { localStorage.setItem('mirrorhand.clean', JSON.stringify({ clean })); } catch (e) {} }
   const shines = clean >= 90 && !hid && !stuck; say('verdict', timeUp ? 'Time is up.' : clean >= 90 && !hid && !stuck ? 'Clean mouth.' : clean >= 60 ? 'Mostly clean.' : 'Not clean yet.');
   say('result', 'Clean ' + clean + '%' + (calm ? '. ' : timeUp ? '. The booked ' + clockText(booked) + ' ran out. ' : ', in ' + clockText(used) + ' of the ' + clockText(booked) + ' booked. ') + off + ' of ' + total + ' lumps off, ' + pol + ' polished. ' + (nicks === 0 ? 'You never touched the gum.' : nicks === 1 ? 'You touched the gum once.' : 'You touched the gum ' + nicks + ' times.') + (swaps > 1 ? ' You changed tools ' + swaps + ' times.' : ''));
-  say('missed', (hid ? (hid === 1 ? 'One lump you never found.' : hid + ' lumps you never found.') + ' ' : '') + (stuck ? (stuck === 1 ? 'One lump you found and left on.' : stuck + ' lumps you found and left on.') + ' ' : '') + (hid + stuck === 1 ? 'It shows in purple now. ' : hid + stuck ? 'They show in purple now. ' : '') + (unr === 1 ? 'One place not rinsed.' : unr ? unr + ' places not rinsed.' : ''));
+  say('missed', (hid ? (hid === 1 ? 'One lump you never found.' : hid + ' lumps you never found.') + ' ' : '') + (stuck ? (stuck === 1 ? 'One lump you found and left on.' : stuck + ' lumps you found and left on.') + ' ' : '') + (hid + stuck === 1 ? 'It shows dark now. ' : hid + stuck ? 'They show dark now. ' : '') + (unr === 1 ? 'One place not rinsed.' : unr ? unr + ' places not rinsed.' : ''));
   let eased = 0, stay = 0;
   // where the tartar next to swollen gum came off, the swelling fades on the result; where it is still on, it stays
   for (const z of sore) { if (chips.some(c => c.pl === z.pl && c.state < 2 && c.s >= z.a && c.s <= z.b)) stay++; else { eased++; z.calm = true; } }

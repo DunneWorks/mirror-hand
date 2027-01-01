@@ -1,22 +1,24 @@
 /* Mirror Hand: the shape and the surface of the plaque and tartar on the teeth.
 
-   Why this file exists: every piece used to be the same small stone, set down on the tooth and turned a bit. The owner
-   played it and said the plaque does not look real, and he was right: real build-up is thin, it follows the tooth it
-   sits on, its edge fades into the enamel, and it gathers in a band along the gum and in the gaps between the teeth.
+   Why this file exists: every piece used to be the same small violet stone, set down on the tooth. The owner played it and said it
+   looks fake, and then: "aint it kinda beige not purple". He was right. Plaque is a pale beige film that grows along the gum and in the
+   gaps, and where it stays long enough it hardens into yellow-brown tartar. Violet is only the dye a practice uses to show it.
 
-   So here every piece is grown on the spot where it lies. A patch of points is laid over the real surface of the tooth,
-   lifted by a little uneven thickness, and brought down to nothing at its edge. In a gap between two teeth it bridges
-   the gap instead of dropping into it, and at the gum it stops at the gum. The fine grain is not in the points but in
-   the surface, so a piece stays under 250 triangles and a phone can draw a whole mouth of them.
+   So every piece is grown on the spot where it lies. A patch of points is laid over the real surface of the tooth and follows the gum.
+   It reaches down to the gum, bridges a gap between two teeth instead of dropping into it, and stays off the point of gum in between.
 
-   It stays violet, because that is how the game shows you what has to come off.
+   It has no colour of its own that covers the tooth. It tints what lies below it, like tea on a cup: the picture of the tooth is
+   multiplied by the tint, so the shine and the shadow of the enamel stay visible. The material's colour is what one layer does to white
+   enamel. More layers go deeper by themselves, so one beige gives both the pale film and the brown crust.
+   Because of that a piece only works on top of something light. A piece that flies off needs a solid material.
 
+   A piece stays under 250 triangles, so a phone can draw a whole mouth of them. The fine grain is worked out in the surface, not in points.
    This file only makes shapes and surfaces. Where a piece sits, how big it counts as and how it comes off is decided in game.js.
 
    Use:  const plaque = makePlaque(THREE, { onSurface, depthAt, gumAt, topAt });      lengths are millimetres
          plaque.shape({ side, s, y, r, form, layers, home, quat })   a shape for a mesh that stands at home, turned by quat, scale 1
-         plaque.film({ ... the same ... })                           the dull stain that is left behind
-         plaque.soft(material)                                       gives a material the fading edge and the grain */
+         plaque.film({ ... the same ... })                           the faint stain that is left behind
+         plaque.soft(material)                                       makes a material tint the tooth; reads the tint from material.color */
 window.makePlaque = (T, on) => {
   'use strict';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,32 +28,33 @@ window.makePlaque = (T, on) => {
   // Half the width and half the height up to where the edge has faded, and the thickness, all for a piece of size 1.
   // follow: how much a piece bends along with the gum line. rough: how ragged its outline is.
   const KIND = {
-    '':    { w: 1.52, h: 1.18, t: .22, follow: .30, rough: .95, n: 28 },
-    wedge: { w: 1.10, h: 1.50, t: .30, follow: .15, rough: .95, n: 28 },
-    ledge: { w: 2.60, h: .94, t: .50, follow: .95, rough: 1, n: 35 },
-    thin:  { w: 2.35, h: .82, t: .22, follow: .95, rough: 1, n: 35 },
+    '':    { w: 2.00, h: 1.62, t: .10, follow: .45, rough: 1.35, n: 28 },
+    wedge: { w: 1.35, h: 1.85, t: .20, follow: .30, rough: 1.2, n: 28 },
+    ledge: { w: 2.95, h: 1.12, t: .50, follow: .95, rough: 1, n: 35 },
+    thin:  { w: 2.75, h: 1.05, t: .22, follow: .95, rough: 1, n: 35 },
   };
   const RHO = [0, .36, .64, .85, 1];       // the rings of points, closer together toward the edge, where the thickness changes fastest
 
   function build(o, film) {
     const K = KIND[o.form === 'ledge' && o.layers < 2 ? 'thin' : o.form || ''], NA = K.n, NR = RHO.length - 1, n = 1 + NR * NA, W = o.r * K.w, H = o.r * K.h, seed = o.s * 13.7 + o.y * 5.1 + (o.side ? 91 : 0);
     const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), uv = new Float32Array(n * 2), idx = [], inv = o.quat.clone().invert(), deep = (s, y) => on.depthAt(o.side, s, y);
-    const g0 = on.gumAt(o.side, o.s), low = o.y - g0 < o.r * 1.7, reach = o.form === 'wedge' ? .9 : .6, thick = film ? .10 : 1;
+    const g0 = on.gumAt(o.side, o.s), down = o.form ? 0 : Math.max(0, o.y - g0 - H * .8), reach = o.form === 'wedge' ? .9 : .6, thick = film ? .10 : 1;
+    let dip = g0; for (let d = -3; d <= 3; d += .5) dip = Math.min(dip, on.gumAt(o.side, o.s + d));                                  // where the gum is lowest nearby: how far it stands above that tells us we are at the point of gum between two teeth
     for (let k = 0; k < n; k++) {
       const ring = k ? 1 + ((k - 1) / NA | 0) : 0, a = k ? ((k - 1) % NA) / NA * Math.PI * 2 : 0, rho = RHO[ring], ca = Math.cos(a), sa = Math.sin(a);
       const edge = 1 + K.rough * (.36 * (noise(ca * 1.4 + seed, sa * 1.4 + 7) - .5) + .24 * (noise(ca * 2.9 + seed, sa * 2.9 + 31) - .5));   // lazy lobes and small bites, never a circle
       const s = o.s + ca * rho * edge * W, gum = on.gumAt(o.side, s); let y = o.y + sa * rho * edge * H + (gum - g0) * K.follow;
-      if (low) y = Math.max(y, gum + .03);                                                                     // it ends at the gum: there it stands against it, it does not lie on it
+      if (sa < 0) y += sa * rho * down; const tip = sm(.5, 1.5, gum - dip); y = Math.max(y, gum + .03 + .3 * tip);                                                                     // it ends at the gum: there it stands against it, it does not lie on it
       y = Math.min(y, on.topAt(o.side, s) - .25);
       const grain = noise(s * 1.15 + seed, y * 1.15), fine = noise(s * 2.2, y * 2.2 + seed), body = Math.pow(1 - rho * rho, .7);
-      const lift = rho >= 1 ? -.03 : .03 + thick * K.t * o.r * body * (.58 + .55 * grain + .2 * fine);
+      const lift = rho >= 1 ? -.03 : (film ? .12 : .06) + thick * K.t * o.r * body * (.58 + .55 * grain + .2 * fine);
       // how far the surface beside this spot stands out further than here: in a slit between two teeth that is a lot, and the piece bridges it
       const fill = rho < 1 ? clamp((deep(s - reach, y) + deep(s + reach, y) - 2 * deep(s, y)) * .36, 0, 1.2) : 0;
       const p = on.onSurface(o.side, s, y, lift + fill).sub(o.home).applyQuaternion(inv);
       pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z; uv[k * 2] = s / 5.5; uv[k * 2 + 1] = y / 5.5;
       // thick places are denser and deeper in colour, thin places paler. The fourth number is how closed the cover is: 1 in the middle, 0 at the edge.
-      const dense = clamp(body * (.5 + .7 * grain), 0, 1), light = (1.36 - .56 * dense) * (.95 + .1 * fine);
-      col[k * 4] = light * (1 + .10 * (1 - dense)); col[k * 4 + 1] = light * (1 + .05 * (1 - dense)); col[k * 4 + 2] = light; col[k * 4 + 3] = rho >= 1 ? 0 : clamp(1 - Math.pow(rho, 1.9) + (fine - .5) * .34 * sm(.2, .8, rho), 0, 1);
+      const near = 1 - sm(.1, 2.4, y - gum), crust = o.form === 'ledge' && !film ? (o.layers < 2 ? .55 : 1) : o.form === 'wedge' && !film ? .35 : 0;
+      col[k * 4] = crust * clamp(body * (.6 + .6 * grain), 0, 1); col[k * 4 + 1] = near; col[k * 4 + 2] = fine; col[k * 4 + 3] = rho >= 1 ? 0 : clamp(1 - Math.pow(rho, 1.5), 0, 1) * (1 - (o.form === 'wedge' ? .5 : .95) * sm(.25, .8, fill)) * (1 - (o.form ? .45 : .85) * tip * (1 - sm(.3, 1.3, y - gum))) * sm(.3, 1.5, on.topAt(o.side, s) - y);
     }
     const inward = o.side ? 1 : 0;   // the arch runs the other way round when it is seen from the tongue side, so the faces turn with it
     const tri = (a, b, c) => inward ? idx.push(a, b, c) : idx.push(a, c, b);
@@ -71,12 +74,22 @@ window.makePlaque = (T, on) => {
     grain = new T.DataTexture(px, N, N); grain.wrapS = grain.wrapT = T.RepeatWrapping; grain.magFilter = T.LinearFilter; grain.minFilter = T.LinearMipmapLinearFilter; grain.generateMipmaps = true; grain.needsUpdate = true; return grain;
   }
   function soft(m) {
-    m.map = grainMap(); m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.side = T.DoubleSide;   // no depth writing: the faded edge must not cut a hole into what lies behind it
+    m.map = grainMap(); m.vertexColors = true; m.transparent = true; m.depthWrite = false; // no depth writing: the faded edge must not cut a hole into what lies behind it
     m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4;                                            // a fixed amount only: one that grows with the slope lets pieces behind a tooth peek through it
-    // worked out for every dot of the picture: toward the edge the cover opens into pores and small islands, only the thick middle is closed
-    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float pore = clamp( ( texture2D( map, vUv * 1.3 ).a * .55 + texture2D( map, vUv * 3.1 + .31 ).a * .45 - .5 ) * 2.4 + .5, 0., 1. );
-      diffuseColor.a = opacity * smoothstep( .0, .30, vColor.a - .06 - pore * .46 * ( 1. - vColor.a ) ) * mix( .62, 1., smoothstep( .1, .7, vColor.a ) );`); };
+    // worked out for every dot of the picture: a pale wash with denser clumps in it, most of it near the gum, and the hard crust on top of that
+    m.blending = T.MultiplyBlending; m.side = T.FrontSide;                                                                  // it darkens the tooth like a dye, so the shine and the shadow of the enamel stay visible through it
+    const c = m.color; m.userData.dye = { value: new T.Vector3(-Math.log(c.r), -Math.log(c.g), -Math.log(c.b)) };            // the material's colour is the tint one layer gives the tooth; this is how much red, green and blue that layer swallows
+    m.onBeforeCompile = sh => { sh.uniforms.swallow = m.userData.dye; sh.fragmentShader = 'uniform vec3 swallow;\n' + sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <dithering_fragment>', `
+      float big = texture2D( map, vUv * .55 + .17 ).a, mid = texture2D( map, vUv * 1.5 ).a, tiny = texture2D( map, vUv * 4.3 + .31 ).a, thick = vColor.r;
+      float mottle = clamp( ( big * .58 + mid * .32 + tiny * .10 - .5 ) * 2.1 + .5, 0., 1. );
+      float wash = smoothstep( .0, .75, vColor.a ), clump = smoothstep( .08, .95, vColor.a * 1.35 - .62 * mottle + .22 * vColor.g * vColor.a );
+      float cover = wash;
+      float amount = .20 * wash + .62 * clump * ( .8 + .4 * ( 1. - tiny ) ) + .34 * vColor.g * vColor.g * wash + 1.25 * thick * ( .75 + .5 * ( 1. - mid ) );
+      #ifndef TONE_MAPPING
+      amount *= 1.45;
+      #endif
+      float relief = dot( normal - normalize( vNormal ), vec3( .25, .85, .4 ) );
+      gl_FragColor = vec4( exp( - swallow * amount - vec3( .07, .13, .16 ) * thick * cover * ( .5 + ( 1. - mid ) ) ) * clamp( 1. + relief * .85 * ( .3 + thick ) * cover, .74, 1. ), 1. );`); };
     m.customProgramCacheKey = () => 'plaque'; m.needsUpdate = true; return m;
   }
   return { shape: o => build(o, false), film: o => build(o, true), soft };
