@@ -109,6 +109,8 @@ What is made simple on purpose:
 
 The firm gum now darkens into the loose tissue below it, and the fold starts in the same colour. Read first: the change of colour and the dimples only on the firm gum are described ([mucogingival junction](https://en.wikipedia.org/wiki/Mucogingival_junction), [oral landmarks, eCampusOntario](https://ecampusontario.pressbooks.pub/oralfacialonline/?p=579)). That the line is slightly wavy was not in what was read, so it is a guess. Compare with `shots/anna.js`, and measure Anna's speed with `heavyAnna`, not `heavy`, which still shows the drawn face.
 
+Since version 59 the corners of her mouth are round, with a thin line of red and a soft fold in the cheek (`cor_` in `model/head.py`), and the lining of the cheek goes along when her lip is held up (`HEAD.within`). The gum draws in at its foot, for every patient, so the fold comes out of it. After any change to a shader run `annaLevels` in `shots/anna.js`: the lighter picture levels leave the clear coat out, and a line that needs it makes the gum disappear there.
+
 ## The bridge in Anna's first visit (since version 57)
 
 Behind Anna's lower front teeth the tartar has grown into one thick piece across several teeth (`bridge` in `CASES`, `layBridge`, `bigWork`). It is part of a normal visit: each chunk counts, leaves crumbs, a rough patch or a small bit, and is rinsed and polished like everything else. `?big` opens that first visit from its beginning and keeps it in the browser tab only, so nothing saved is touched.
