@@ -10,12 +10,14 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body class="intro">
 
 <main id="stage">
-  <canvas id="view" aria-label="A model of a mouth under a lamp: upper and lower teeth in pink gum."></canvas>
+  <canvas id="view" aria-label="A patient in a dentist's chair. When you go in, a model of their lower teeth in pink gum."></canvas>
+  <div id="tapHere" aria-hidden="true" hidden><i></i></div>
+  <div id="veil" aria-hidden="true" hidden></div>
   <div id="marks"></div>
 </main>
 
@@ -120,8 +122,9 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=21"></script>
-<script src="plaque.js?v=21"></script>
-<script src="game.js?v=21"></script>
+<script src="model/surface.js?v=22"></script>
+<script src="plaque.js?v=22"></script>
+<script src="people.js?v=22"></script>
+<script src="game.js?v=22"></script>
 </body>
 </html>
