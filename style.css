@@ -309,3 +309,13 @@ body:has(#toDesk:not([hidden]):not(.alone)) #finish { translate: 5px 0; }
 
 /* leaned in on the stool there are two rows of buttons at the top, so what is said stands under them */
 body.stool.placed #hint { top: calc(env(safe-area-inset-top) + 102px); }
+
+/* ---- until the game is loaded: the same room, and the mirror in the same place, still fogged. It clears when the teeth are ready. Only things the phone can move without the page's help are moved here. */
+#stage { background: url("data:image/webp;base64,UklGRtABAABXRUJQVlA4IMQBAABwDgCdASo0AHQAPm0skUYkIqGjLxd60IANiWkA0BgOvXL73RrwO4JPwFisqXZvuhG/zwbuJcA33IWhpQJ+Mgmv2qpShQeZtdHbAIoZkqdaCE3oQbcelHRrPIbgJz0W6CaM7ODSL5Vl0mvVsgcHirdRtFw2XZEAZdmB1qZAAP79+KNDtdMLBtEP4bM+SsOgdkbxGBtUWlcB2jWqEYuQIiVr1a8wy3hrc66b21TDm5BfRMU2xRYvbW7zVWQR/NCQ+9rkSuAj2a+eqLTlzbBEYOeWy7nO4QPGJvRKcRF0iq8DhzsBtoQVYBy4FOhITHcSuWtLXhkOHyYLOT2TQgPYy24kg2CwIQzZuCj0hFVKWZzIrqw22dsE+eiVfjQqudrL/Fo48cCvJNOM0Ei+vE2f7E1Bms2Qrrcgdg0j4imnJi4aj+merGAtiJJLgDK7caedGovF21/TCP+tOoyH1TpSAEHb1xFcvzJShx4AfpCx8xhSptppovUpMZv6221vyIPtnsF6HTvNC+ZJA3MGbXb9EkrVwDMQYv4nJpGbjGyHtz+DimLdgSRMOCCaO/7n9f2nv0A8FOQgCnZvn2cE+fev/QoX/234AA==") 0 0 / 100% 100%; }
+#wait { position: absolute; left: 50%; top: 0; width: var(--wait, 246px); aspect-ratio: 200 / 330; margin-left: calc(var(--wait, 246px) / -2); z-index: -1; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .45s ease-out, visibility 0s .45s; }
+body.waiting #wait { opacity: 1; visibility: visible; transition: none; }
+#wait svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#wait i { position: absolute; left: 3%; right: 3%; top: 1.8%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 38% 30%, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 62%); }
+#wait b { position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .6), rgba(255, 255, 255, 0)); transform: translateX(-130%) rotate(14deg); animation: clearing 1.9s ease-in-out infinite; }
+@keyframes clearing { to { transform: translateX(260%) rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) { #wait b { animation: none; opacity: 0; } }

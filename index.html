@@ -10,9 +10,9 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
-<body class="intro">
+<body class="intro waiting">
 
 <main id="stage">
   <canvas id="view" aria-label="The patient's teeth, seen in a dental mirror in a bright practice."></canvas>
@@ -95,6 +95,7 @@
     <div class="ways" role="group" aria-label="Two ways to play"><button type="button" aria-pressed="true">Patients</button><button type="button" id="seeProgress" aria-pressed="false">Skills</button></div>
     <p id="lead">Eight patients, ten days. Get every mouth healthy.</p>
   </div>
+  <div id="wait" aria-hidden="true"><svg viewBox="0 0 200 330"><defs><linearGradient id="wSteel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dfde"/><stop offset=".5" stop-color="#9aa6a5"/><stop offset="1" stop-color="#b9c2c1"/></linearGradient></defs><path d="M66 190 Q60 202 58 222 L48 330" fill="none" stroke="url(#wSteel)" stroke-width="8"/><circle cx="100" cy="100" r="97" fill="#dbe4e2" stroke="url(#wSteel)" stroke-width="6"/></svg><i><b></b></i></div>
   <button type="button" class="turn" id="prevWho" aria-label="The patient before"><svg viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button>
   <button type="button" class="turn" id="nextWho" aria-label="The next patient"><svg viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></svg></button>
   <div class="foot">
@@ -151,13 +152,20 @@
   </div>
 </section>
 
+<script>
+// before the game is loaded: the words of last time, or the first patient for whoever is new. A tap on Start is not lost, it counts as soon as the mirror is clear
+(() => { let f = null; try { f = JSON.parse(localStorage.getItem('mirrorhand.front')); } catch (e) {} f = f || ['', 'Anna Keller, 34', '\u201cIt has been a while since my last cleaning.\u201d', 'First visit \u00b7 6:30 minutes', '', '', 0, ''];
+  ['lead', 'whoName', 'whoSays', 'whoState', 'hints', 'calm'].forEach((k, i) => { if (f[i]) document.getElementById(k).textContent = f[i]; }); document.getElementById('whoState').className = f[7] || ''; document.getElementById('ticks').hidden = !f[6];
+  const lay = () => { const w = document.getElementById('stage').clientWidth, a = document.querySelector('#start .title').getBoundingClientRect().bottom, b = document.querySelector('#start .foot').getBoundingClientRect().top, px = Math.min(.7 * w, b - a - 50, 420) * 1.08, s = document.getElementById('wait').style; s.setProperty('--wait', px + 'px'); s.top = (a + b) / 2 - 6 - px / 2 + 'px'; }; lay(); requestAnimationFrame(lay); new ResizeObserver(lay).observe(document.querySelector('#start .foot')); addEventListener('resize', lay);   // the same place as introFit() in game.js
+  document.getElementById('go').addEventListener('click', e => { if (document.body.classList.contains('waiting')) { window.early = true; e.currentTarget.textContent = 'One moment\u2026'; } }); })();
+</script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=36"></script>
-<script src="model/crooked.js?v=36"></script>
-<script src="model/upper.js?v=36"></script>
-<script src="plaque.js?v=36"></script>
-<script src="report.js?v=36"></script>
-<script src="game.js?v=36"></script>
+<script src="model/surface.js?v=37"></script>
+<script src="model/crooked.js?v=37"></script>
+<script src="model/upper.js?v=37"></script>
+<script src="plaque.js?v=37"></script>
+<script src="report.js?v=37"></script>
+<script src="game.js?v=37"></script>
 </body>
 </html>
