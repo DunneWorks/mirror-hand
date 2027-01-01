@@ -1,8 +1,8 @@
 # Evens out the soft shadow along the foot of the gum. build.py works that shadow out point by point, and where the gum meets the plaster it
 # came out as a little staircase, which you see now that the lip is held away. The edge at the teeth is left as it is.
 #
-# Run it from the game folder after build.py or chair.py:   blender -b --python model/even_gum.py
-import json, os, struct
+# Run it from the game folder after build.py or chair.py:   blender -b --python model/even_gum.py -- chair   (or -- jaw)
+import json, os, struct, sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,4 +23,6 @@ def even(path, name, low=1.2, high=3.4, turns=40):
     out = np.clip(np.round(c[same]), 0, 65535).astype('<u2').tobytes(); raw[at:at + len(out)] = out; open(path, 'wb').write(raw); print(name, 'evened,', size, 'points')
 
 
-even(os.path.join(HERE, 'jaw.glb'), 'gum'); even(os.path.join(HERE, 'chair.glb'), 'up_gum')
+# only the model that was just built: a second time over the same one would blur it more
+if 'jaw' in sys.argv: even(os.path.join(HERE, 'jaw.glb'), 'gum')
+if 'chair' in sys.argv: even(os.path.join(HERE, 'chair.glb'), 'up_gum')
