@@ -100,6 +100,7 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 .card p + p { margin-top: 6px; }
 .card p:empty { display: none; }
 .card #best { font-weight: 600; color: var(--ok); }
+.card #best.flat { color: var(--ink); }
 .card .truth { margin-top: 14px; padding-top: 12px; border-top: 1.5px solid rgba(18, 48, 47, .16); color: rgba(18, 48, 47, .74); font-size: 15px; }
 .card button { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 29px; background: var(--ink); color: var(--paper); font: 600 18px/1 var(--text); }
 .card button:active { background: #24504e; }
@@ -115,6 +116,9 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #lastTold { font-weight: 600; color: #4a22b0; }
 #file ol { list-style: none; margin: 12px 0 0; padding: 0; }
 #file li + li { margin-top: 6px; }
+#bye ol { list-style: none; margin: 12px 0 0; padding: 0; } #bye ol:empty, #bye p:empty { display: none; }
+#bye li + li { margin-top: 6px; } #bye li b { font-weight: 700; }
+#bye #byeNext { margin-top: 12px; } #bye #byeStop { margin-top: 10px; font-weight: 700; }
 
 /* ---- the start screen: the patient's mouth on the table, in a bright practice. Their name and what they say stand under it.
    No card, no list and no face: the mouth is what there is to look at. You swipe to the next patient; eight short marks show where you are and which mouths are healthy. */
@@ -258,6 +262,7 @@ body.asking .top, body.asking #tools, body.asking #finish, body.asking #form, bo
 /* ---- practice: a plain list of three skills, with how far your hand has got on the right */
 #more { display: flex; justify-content: space-between; margin: 4px -8px -6px; }
 #more[hidden] { display: none; }
+#more:has(#toDay[hidden]) { justify-content: center; }
 #more button { min-height: 44px; padding: 6px 8px; background: none; color: var(--ink); font: 500 16px/1.2 var(--text); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(18, 48, 47, .4); }
 #pracList { margin-top: 16px; border-bottom: 1px solid rgba(18, 48, 47, .2); }
 #pracList button { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; align-items: baseline; width: 100%; height: auto; min-height: 74px; margin: 0; padding: 14px 0; border-radius: 0; border-top: 1px solid rgba(18, 48, 47, .2); background: none; color: var(--ink); text-align: left; }

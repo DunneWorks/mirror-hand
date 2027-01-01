@@ -10,7 +10,7 @@ It is a game, not dental advice. The mouths, the patients and all the numbers in
 
 ## How a game goes
 
-The game opens on a mouth, and on nothing that covers it. The mouth of the patient you are looking at fills the screen, and their name, what they say, a line about their life and where their visits stand are written on the room itself, with one button to call them in. A swipe, the arrows at the sides or the eight short marks under the button turn to another patient; a green mark is a healthy mouth. Coming back, the game opens on the patient who is next for you, so it never starts with a search. What the mouth looks like is not written down, because you can see it. The names, ages and lives are made up; none is a real person.
+The game opens on a mouth, and on nothing that covers it. The mouth of the patient you are looking at fills the screen, and their name, what they say, a line about their life and where their visits stand are written on the room itself, with one button to call them in. One line says which of the ten days it is and who is waiting. A swipe, the arrows at the sides or the short marks under the button turn to another of today's patients. Coming back, the game opens on the patient who is next for you, so it never starts with a search. What the mouth looks like is not written down, because you can see it. The names, ages and lives are made up; none is a real person.
 
 You tap the mouth, or the button, and the view moves down to the teeth. Nobody sits in the room: the mouth is what you look at.
 
@@ -18,7 +18,11 @@ Then you clean. The booked time runs on a clock, because in a practice time is m
 
 A hard flick past the biting edge takes the tool over the teeth to their other side, from the cheek side to the tongue side and back. Changing tools takes a moment, as it does at the chair: your hand is empty while you put one down and pick up the next, and the booked time runs on. The game never hands you a tool, so which one you take and when is your call. The report says how often you changed.
 
-Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and six months later you see whether it helped. After three visits the patient's file closes, and a healthy mouth counts towards your standing in the practice.
+Every visit ends with a report: how clean, in how much of the booked time, one thing to take away from this visit, and a small chart of your last visits. Then you tell the patient one thing to do at home, and the patient goes home.
+
+The game is ten short days, and the goal is eight healthy mouths. Each day is six months after the one before. Until the eighth day every day brings one new patient with a problem you have not had yet, and the patients of the two days before come back. What they say, what is in their mouth and the report tell you whether your advice helped ("Cleaning between the teeth helped: 3 lumps there today, 23 last time."). Good advice and careful work make the next visit short, so doing it well is rewarded with less scraping. After one to three visits the day is over, and the game says so: what happened today, who comes next, and that this is a good place to stop. Going on is possible, but it is the quiet button. After three visits a patient's file closes, and after the tenth day the game is finished and says that too. From then on any patient can be called in again, and the mouth of the day opens.
+
+Why it is built this way: eight patients with three full cleanings in a row had no end in sight and felt like work. So a mouth has about half as many pieces as before (20 to 36 on a first visit, 3 to 14 when they come back), and looking and deciding takes up more of the visit. Nothing in the game asks you to come back or counts the days you play.
 
 No mouth can be learned by heart. What a patient is like stays the same (their weak spot, how they listen, the rule they bring), but where the tartar sits and where the gum is sore is new each time their three visits begin. A mouth only counts as healthy if little came back and your advice helped the weak spot; three careful visits with the right advice always get there.
 
@@ -26,7 +30,7 @@ No mouth can be learned by heart. What a patient is like stays the same (their w
 
 All four tools lie there from the first minute on, and you choose on the start screen how you want to play. "Guided" says in one short line what there is to see and asks ("The gum is red here. What is hiding under it?"). If you stop to think, the tool that fits lights up. "On your own" has no line and no light: a tool that cannot do the job only shows what it does ("Water alone does not move it."), and the report says how many of the tools you picked had something to do. You can switch in the middle of a visit, and everything stays as you left it. Guided is the way it starts.
 
-"Mouth of the day" is one visit, and the same mouth for everyone on that date. Nothing counts the days, and a day you miss costs nothing.
+"Mouth of the day" opens once all eight patients have been seen. It is one visit, and the same mouth for everyone on that date. Nothing counts the days, and a day you miss costs nothing.
 
 "Your progress" at the top right of the start screen (it reads "3 of 8 healthy" once a mouth is healthy) is a page a student can come back to and show a teacher: how clean each visit was, how much of the booked time was used, where tartar stayed on, how often the gum was touched, and each patient's three visits. It can be copied as text, or sent to a teacher. It counts the visits finished on this device, and its numbers are the game's own, not a grade.
 
