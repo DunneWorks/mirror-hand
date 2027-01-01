@@ -2,6 +2,7 @@
 #
 # Why this exists: the start screen used to show teeth and gum lying alone on a tray. The owner called it "creep af", and he was right:
 # teeth without a person look like a body part. So now somebody sits in your chair, and you only go to the teeth when you tap the mouth.
+# The first faces grinned and stared, and the owner said they looked ill. So now the skin is warm, the lids hang low and the mouth is closed; it opens when you tap it.
 # The people are round and simple like vinyl toys on purpose. A face that is almost real is exactly what gets creepy again.
 #
 # Run it from the game folder:   blender -b --python model/people.py
@@ -22,14 +23,14 @@ def shade(h, r, g, b): c = rgb(h); return '#%02x%02x%02x' % tuple(min(255, int(2
 
 # who they are is told in game.js; this is what they look like. smile: how open the mouth is, worry: how the brows stand
 P = [
- dict(key='anna',  skin='#f0c3a4', hair='#6b3f28', style='pony',   w=1.00, brow='#5a3422', smile=.55, worry=0),
- dict(key='jonas', skin='#e9b795', hair='#2e2320', style='tousle', w=.98,  brow='#2e2320', smile=.30, worry=.2),
- dict(key='marta', skin='#f2c8ae', hair='#c98d4e', style='bun',    w=1.05, brow='#9a6a38', smile=.75, worry=0),
- dict(key='paul',  skin='#eab898', hair='#9b9a98', style='sides',  w=1.08, brow='#8b8987', smile=.12, worry=1, tache=1),
- dict(key='lea',   skin='#8d5a3c', hair='#2a1d1a', style='curly',  w=1.00, brow='#2a1d1a', smile=.50, worry=0, glasses='#d9b36a'),
- dict(key='erik',  skin='#edbd9c', hair='#d8a860', style='short',  w=.95,  brow='#b98a4a', smile=.80, worry=-.1),
- dict(key='rosa',  skin='#e2ab8a', hair='#a33f34', style='bob',    w=1.00, brow='#7a3028', smile=.25, worry=.1),
- dict(key='karl',  skin='#eebfa4', hair='#eceae6', style='sides',  w=1.04, brow='#d9d5cc', smile=.45, worry=.3, beard=1, tache=1, glasses='#2f3a44'),
+ dict(key='anna',  skin='#f2a890', hair='#6b3f28', style='pony',   w=1.00, brow='#5a3422', smile=.55, worry=0),
+ dict(key='jonas', skin='#dc957c', hair='#2e2320', style='tousle', w=.98,  brow='#2e2320', smile=.30, worry=.2),
+ dict(key='marta', skin='#f4ac9a', hair='#c98d4e', style='bun',    w=1.05, brow='#9a6a38', smile=.75, worry=0),
+ dict(key='paul',  skin='#e69984', hair='#9b9a98', style='sides',  w=1.08, brow='#8b8987', smile=.12, worry=1, tache=1),
+ dict(key='lea',   skin='#8a4e38', hair='#2a1d1a', style='curly',  w=1.00, brow='#2a1d1a', smile=.50, worry=0, glasses='#d9b36a'),
+ dict(key='erik',  skin='#efa28a', hair='#d8a860', style='short',  w=.95,  brow='#b98a4a', smile=.80, worry=-.1),
+ dict(key='rosa',  skin='#dc8f78', hair='#a33f34', style='bob',    w=1.00, brow='#7a3028', smile=.25, worry=.1),
+ dict(key='karl',  skin='#eb9f8d', hair='#eceae6', style='sides',  w=1.04, brow='#d9d5cc', smile=.45, worry=.3, beard=1, tache=1, glasses='#2f3a44'),
 ]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 PARTS = {}   # group name -> objects; every object remembers its colour and how matt it is
@@ -87,7 +88,7 @@ def fuse(objs, voxel, smooth, tris):
 def head(c):
     GROUP[0] = 'head_' + c['key']; W = c['w']; skin = c['skin']; hair = c['hair']
     def H(d):   # an egg, a little wider at the cheeks, with a soft chin
-        x, y, z = d; w = W * (1 + .07 * math.exp(-((z + .25) / .35) ** 2)) * (1 - .20 * sm(.2, 1, -z)); return Vector((x * w, y * (.95 - .05 * sm(0, 1, -z)), z * 1.10 - .06 * sm(.5, 1, -z)))
+        x, y, z = d; q = math.sqrt(max(1e-9, x * x + y * y)); k = (q ** .80) / q if z < 0 else 1; k = 1 + (k - 1) * sm(0, .35, -z) if z < 0 else 1; w = W * 1.07 * k; return Vector((x * w, y * .96 * k, z * (1.02 if z > 0 else .90)))
     o = tag(ball((0, 0, 0), 1, 60 if c.get('beard') else 34, f=H), skin, .50); bvh = BVHTree.FromPolygons([v.co for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons])
     def on(x, z, off=0): h = bvh.ray_cast(Vector((x, -3, z)), Vector((0, 1, 0))); return (h[0] + h[1] * off) if h[0] else Vector((x, 0, z))
     def patch(f, off, nu=24, nv=7, thick=0):   # a shape laid on the face: f(u, v) gives x and z
@@ -97,19 +98,26 @@ def head(c):
         for i in range(nu):
             for j in range(nv): a = i * (nv + 1) + j; F.append((a, a + 1, a + nv + 2, a + nv + 1))
         q = mesh('patch', V, F); return q
-    tag(ball(on(0, -.10, .03), (.13, .13, .115), 9), skin, .5)
-    tag(tube([(0, .12, -.7), (0, .17, -1.5)], [.42, .48], 20, 3), skin, .55)
+    tag(ball(on(0, -.13, .02), (.115, .11, .095), 9), skin, .5)
+    tag(tube([(0, .14, -.5), (0, .24, -1.25)], [.44, .40], 20, 3), skin, .55)
     for s in (-1, 1):
         tag(ball((s * 1.0 * W, .08, -.06), (.13, .17, .24), 9), skin, .5)
-        def cheek(u, v, s=s): return s * .56 + .19 * v ** .5 * cos(u * 2 * pi), -.24 + .13 * v ** .5 * sin(u * 2 * pi)
-        tag(patch(cheek, .006, 20, 3), shade(skin, 1.0, .85, .83), .6)
-        tag(tube([on(s * (.20 + .28 * t), .405 - .05 * t + c['worry'] * (.09 * (1 - t) - .03 * t) + .055 * sin(t * pi), .02) for t in (0, .33, .66, 1)], [.030, .036, .032, .018], 7, 3), c['brow'], .7)
-    # the smile: a soft D with one clean white band of teeth, and the tongue below
-    mw, top, dep = .36, -.36, .14 + .30 * c['smile']; upz = lambda x: top + .07 * (x / mw) ** 2; loz = lambda x: upz(x) - dep * max(0, 1 - abs(x / mw) ** 2.4) ** .62; X = lambda u: mw * sin((u - .5) * pi)
-    tag(patch(lambda u, v: (X(u) * 1.09, (upz(X(u)) + .028) * (1 - v) + (loz(X(u)) - .034) * v), .006, 28, 9, .02), shade(skin, .90, .68, .68), .42)
-    tag(patch(lambda u, v: (X(u), upz(X(u)) * (1 - v) + loz(X(u)) * v), .032, 28, 6), '#7e2b2f', .6)
-    tag(patch(lambda u, v: (X(u) * .62, (loz(X(u) * .62) + .012) * (1 - v) + (loz(X(u) * .62) + .012 + dep * .36 * max(0, 1 - (2 * u - 1) ** 2) ** .5) * v), .038, 16, 5, .012), '#e07c82', .4)
-    tag(patch(lambda u, v: (X(u) * .93, (upz(X(u) * .93) - .012) * (1 - v) + max(loz(X(u) * .93) + .01, upz(X(u) * .93) - .012 - min(.13, dep * .42)) * v), .041, 24, 4, .012), '#fdfbf6', .18)
+        def cheek(u, v, s=s): return s * .60 + .17 * v ** .5 * cos(u * 2 * pi), -.27 + .11 * v ** .5 * sin(u * 2 * pi)
+        tag(patch(cheek, .006, 20, 3), shade(skin, 1.02, .86, .82), .6)
+        tag(tube([on(s * (.23 + .27 * t), .37 - .03 * t + c['worry'] * (.07 * (1 - t) - .03 * t) + .035 * sin(t * pi), .02) for t in (0, .33, .66, 1)], [.030, .036, .032, .018], 7, 3), c['brow'], .7)
+    # the mouth is closed and at ease: one soft line, a little higher on one side. Nobody grins at a dentist for ten minutes
+    GROUP[0] = 'shut_' + c['key']
+    lift = .035 * (1 - c['worry']); wd = .25 + .05 * c['smile']; cur = .075 * (1 - .75 * c['worry'])
+    L2 = [on(wd * t, -.46 + cur * t * t + lift * max(0, t) ** 2, .006) for t in (-1, -.6, -.2, .2, .6, 1)]
+    tag(tube(L2, [.014, .024, .027, .027, .024, .014], 8, 5), shade(skin, .62, .40, .38), .5)
+    for q in (0, -1): tag(ball(L2[q], (.030, .018, .030), 6), shade(skin, .74, .52, .48), .55)
+    # the open mouth, for when you tap it: a soft D with one clean white band of teeth, and the tongue below
+    GROUP[0] = 'open_' + c['key']; mw, top, dep = .33, -.395, .27; upz = lambda x: top + .05 * (x / mw) ** 2; loz = lambda x: upz(x) - dep * max(0, 1 - abs(x / mw) ** 2.4) ** .62; X = lambda u: mw * sin((u - .5) * pi)
+    tag(patch(lambda u, v: (X(u) * 1.09, (upz(X(u)) + .026) * (1 - v) + (loz(X(u)) - .030) * v), .012, 28, 9, .02), shade(skin, .86, .64, .62), .45)
+    tag(patch(lambda u, v: (X(u), upz(X(u)) * (1 - v) + loz(X(u)) * v), .036, 28, 6), '#a8484a', .6)
+    tag(patch(lambda u, v: (X(u) * .62, (loz(X(u) * .62) + .012) * (1 - v) + (loz(X(u) * .62) + .012 + dep * .36 * max(0, 1 - (2 * u - 1) ** 2) ** .5) * v), .042, 16, 5, .012), '#ea8f92', .4)
+    tag(patch(lambda u, v: (X(u) * .93, (upz(X(u) * .93) - .010) * (1 - v) + max(loz(X(u) * .93) + .01, upz(X(u) * .93) - .010 - .125) * v), .046, 24, 4, .012), '#fdfbf6', .18)
+    GROUP[0] = 'head_' + c['key']
     # ---- hair
     rnd = random.Random(3); cl = lambda v: max(-1, min(1, v))
     def cap(line, thick, upper=None, n=18, m=72, bump=0, hang=0, flare=0):
@@ -152,26 +160,37 @@ def head(c):
             az = (j / m - .5) * 2 * pi * .47; fr = abs(az) / pi; z0 = -.42 + .50 * sm(.20, .42, fr)
             for i in range(n + 1):
                 u = i / n; t = math.acos(cl(z0)) + (pi * .985 - math.acos(cl(z0))) * u; d = Vector((sin(t) * sin(az), -sin(t) * cos(az), cos(t))); p = H(d); e = min(1, min(u * 6, min(j, m - j) / m * 14)) ** .5
-                hole = sm(1.0, 1.35, (((p.x) / .43) ** 2 + ((p.z + .47) / .26) ** 2) ** .5); k = e * hole; V.append(p * (.97 + .19 * k) + Vector((0, 0, -.12 * k * sm(0, .7, u))))
+                hole = sm(1.0, 1.35, (((p.x) / .37) ** 2 + ((p.z + .50) / .20) ** 2) ** .5); k = e * hole; V.append(p * (.97 + .19 * k) + Vector((0, 0, -.12 * k * sm(0, .7, u))))
         for j in range(m):
             for i in range(n): a = j * (n + 1) + i; F.append((a, a + 1, a + n + 2, a + n + 1))
         tag(mesh('beard', V, F), hair, .7)
     if c.get('tache'):
-        for s in (-1, 1): tag(tube([on(s * .02, -.255, .05), on(s * .20, -.265, .06), on(s * .44, -.34, .02)], [.045, .058, .015], 8, 4), hair, .65)
+        for s in (-1, 1): tag(tube([on(s * .02, -.30, .05), on(s * .18, -.315, .06), on(s * .38, -.37, .02)], [.045, .058, .015], 8, 4), hair, .65)
     if c.get('glasses'):
         for s in (-1, 1):
             ce = on(s * .34, .11, .13); tag(tube([(ce.x + .25 * cos(a), ce.y, ce.z + .22 * sin(a)) for a in [2 * pi * i / 18 for i in range(19)]], .022, 6, 2), c['glasses'], .3); tag(tube([(s * .59, ce.y + .03, .13), (s * .99 * W, -.15, .12)], .020, 6, 2), c['glasses'], .3)
         tag(tube([on(-.10, .13, .13), on(0, .16, .12), on(.10, .13, .13)], .02, 6, 3), c['glasses'], .3)
     # the eyes are a model of their own, so that they can blink
     GROUP[0] = 'eyes_' + c['key']
-    for s in (-1, 1): e = on(s * .34, .12, 0); tag(ball(e, (.085, .05, .115), 10), '#1d1513', .25); tag(ball(e + Vector((-.028, -.05, .045)), .022, 5), '#ffffff', .4)
+    for s in (-1, 1):
+        e = on(s * .36, .08, 0); n = bvh.ray_cast(Vector((s * .36, -3, .08)), Vector((0, 1, 0)))[1]; R = Vector((0, -1, 0)).rotation_difference(n).to_matrix()
+        tag(ball(e, (.098, .052, .128), 12, R), '#2a1a14', .22); tag(ball(e + R @ Vector((-.030, -.050, .020)), .020, 6), '#fff6ea', .4)
+        low = .30 + .22 * (1 - c['worry'])   # how far the lid hangs down
+        V = []; F = []; nu, nv = 18, 8
+        for i in range(nu + 1):
+            for j in range(nv + 1):
+                t = j / nv; zz = 1.16 - t * (low + .16) * 1.0; x = (i / nu * 2 - 1) * math.sqrt(max(0, 1 - min(1, zz / 1.18) ** 2)); y = -math.sqrt(max(0, 1 - x * x - (zz / 1.18) ** 2 * .999)); V.append(e + R @ Vector((x * .118, y * .072, zz * .128)))
+        for i in range(nu):
+            for j in range(nv): a = i * (nv + 1) + j; F.append((a, a + 1, a + nv + 2, a + nv + 1))
+        tag(mesh('lid', V, F), shade(skin, .93, .86, .84), .55)
+        tag(tube([e + R @ Vector((x * .112, -.072 * math.sqrt(max(0, 1 - x * x * .9 - ((1 - low) / 1.18) ** 2 * .8)) - .004, (1 - low) * .128 - .018 * x * x)) for x in (-.86, -.45, 0, .45, .86)], [.008, .013, .014, .013, .008], 6, 3), shade(skin, .48, .34, .32), .6)
 
 # ---- what everybody shares: the body, the folded hands, the bib and the chair
 def shared():
     GROUP[0] = 'cloth'
     B = [ball((0, .25, -2.95), (1.30, .80, 1.60), 20), ball((0, .22, -1.86), (1.28, .60, .56), 16), ball((0, .05, -3.9), (1.18, .88, .9), 16)]
     for s in (-1, 1): B.append(tube([(s * .92, .22, -1.86), (s * 1.50, .10, -2.60), (s * 1.62, -.12, -3.35), (s * 1.34, -.62, -3.80), (s * .62, -1.02, -3.80)], [.44, .42, .39, .36, .27], 16))
-    body = tag(fuse(B, .055, 14, 6500), '#ffffff', .88); tag(tube([(.52 * cos(a), .18 + .45 * sin(a), -1.30 - .10 * max(0, -sin(a))) for a in [2 * pi * i / 20 for i in range(21)]], .085, 9, 2), '#ffffff', .88)
+    body = tag(fuse(B, .055, 14, 6500), '#ffffff', .88); tag(tube([(.58 * cos(a), .10 + .56 * sin(a), -1.27 - .10 * max(0, -sin(a))) for a in [2 * pi * i / 20 for i in range(21)]], .125, 10, 2), '#ffffff', .88)
     GROUP[0] = 'hands'
     for s in (-1, 1): q = .10 if s > 0 else 0; z = .07 * s; tag(fuse([ball((s * .34, -1.14 - q, -3.80 + z), (.34, .19, .24), 12), tube([(s * .42, -1.2, -3.65), (s * .22, -1.32, -3.52)], [.10, .085], 9, 3)] + [tube([(s * .22, -1.24 - q, -3.66 - .12 * k + z), (-s * .14, -1.26 - q, -3.70 - .115 * k + z)], [.085, .072], 9, 3) for k in range(4)], .025, 4, 1500), '#ffffff', .52)
     GROUP[0] = 'chair'
@@ -196,6 +215,7 @@ shared()
 for c in P: head(c)
 bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
 
+
 # ---- one list of points per group, with the soft shadows painted in
 OUT = {}
 for g, objs in PARTS.items():
@@ -205,6 +225,7 @@ for g, objs in PARTS.items():
         pos += [tuple(M @ v.co) for v in me.vertices]; nor += [tuple((N @ v.normal).normalized()) for v in me.vertices]; c = list(o['col']); col += [(*c, o['rough'])] * len(me.vertices)
         tri += [tuple(base + i for i in t.vertices) for t in me.loop_triangles]; base += len(me.vertices); e.to_mesh_clear()
     OUT[g] = [np.array(pos), np.array(nor), np.array(col), np.array(tri)]
+    if g[:5] in ('head_', 'eyes_', 'shut_', 'open_'): OUT[g][0] += np.array([0, -.05, -.30])   # the head sits low between the shoulders, without a long neck
 rng = np.random.default_rng(1); RAYS = rng.normal(size=(36, 3)); RAYS /= np.linalg.norm(RAYS, axis=1)[:, None]
 def tree(gs):
     V = []; F = []; b = 0
@@ -236,7 +257,8 @@ def acc(**k): js['accessors'].append(k); return len(js['accessors']) - 1
 total = 0
 for g, (p, n, c, t) in OUT.items():
     p = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); n = np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1); mid = (p.max(0) + p.min(0)) / 2
-    if g.startswith('eyes'): mid[1] = p[:, 1].mean() * 0 + .12   # a blink squeezes the eye toward its own middle
+    if g.startswith('eyes'): mid[1] = .08 - .30   # a blink squeezes the eye toward its own middle
+    if g.startswith('open'): mid[1] = -.46 - .30   # the mouth opens up and down from where the closed line is
     s = float(np.abs(p - mid).max()); q = np.zeros((len(p), 4), np.int16); q[:, :3] = np.round((p - mid) / s * 32767); m = np.zeros((len(p), 4), np.int8); m[:, :3] = np.round(n * 127)
     k = np.zeros((len(p), 4), np.uint8); k[:, :3] = np.round(np.clip(c[:, :3], 0, 1) * 255); k[:, 3] = np.round(c[:, 3] * 255); assert len(p) < 65536
     a = [acc(bufferView=view(q.tobytes(), 34962, 8), componentType=5122, normalized=True, count=len(p), type='VEC3', min=[int(v) for v in q[:, :3].min(0)], max=[int(v) for v in q[:, :3].max(0)]), acc(bufferView=view(m.tobytes(), 34962, 4), componentType=5120, normalized=True, count=len(p), type='VEC3'),

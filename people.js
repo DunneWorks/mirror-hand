@@ -6,12 +6,12 @@
 window.makePeople = async (T, o) => {
   'use strict';
   const V = (x, y, z) => new T.Vector3(x, y, z), col = h => new T.Color(h).convertSRGBToLinear(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
-  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/people.glb?v=1', ok, undefined, no));
+  const file = await new Promise((ok, no) => new T.GLTFLoader().load('model/people.glb?v=23', ok, undefined, no));
   // in the order of the patients in game.js. fidget: how restless they sit there
-  const WHO = [['anna', 0xe0a030, 0xf0c3a4, 0], ['jonas', 0xf0eee8, 0xe9b795, .2], ['marta', 0x7fb0de, 0xf2c8ae, .1], ['paul', 0x2c5f9a, 0xeab898, 1], ['lea', 0xd9634a, 0x8d5a3c, 0], ['erik', 0x3f9f7c, 0xedbd9c, .1], ['rosa', 0x6f5fae, 0xe2ab8a, .2], ['karl', 0x8d6a45, 0xeebfa4, .3]];
+  const WHO = [['anna', 0xe0a030, 0xf2a890, 0], ['jonas', 0xf0eee8, 0xdc957c, .2], ['marta', 0x7fb0de, 0xf4ac9a, .1], ['paul', 0x2c5f9a, 0xe69984, 1], ['lea', 0xd9634a, 0x8a4e38, 0], ['erik', 0x3f9f7c, 0xefa28a, .1], ['rosa', 0x6f5fae, 0xdc8f78, .2], ['karl', 0x8d6a45, 0xeb9f8d, .3]];
   const toy = () => { const m = new T.MeshStandardMaterial({ vertexColors: true, metalness: 0, envMapIntensity: .55 });
     // colours are saved as you see them, and the fourth number says how matt the spot is. Light goes a little way around the edge, as on soft vinyl.
-    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= pow( vColor.rgb, vec3( 2.2 ) );').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vColor.a;')
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= pow( vColor.rgb, vec3( 2.2 ) ); diffuseColor.rgb = max( vec3( 0. ), mix( vec3( dot( diffuseColor.rgb, vec3( .3, .59, .11 ) ) ), diffuseColor.rgb, 1.22 ) ) * .94;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vColor.a;')
       .replace('#include <lights_physical_pars_fragment>', T.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', 'reflectedLight.directDiffuse += mix( irradiance, directLight.color * saturate( ( dot( geometry.normal, directLight.direction ) + .3 ) / 1.3 ), .5 ) * BRDF_Lambert( material.diffuseColor );')); };
     return m; };
   const plain = toy(), cloth = toy(), hand = toy(), scene = new T.Scene(), cam = new T.PerspectiveCamera(20, 1, .1, 200), TAN = Math.tan(Math.PI / 18); scene.environment = o.environment;
@@ -20,18 +20,20 @@ window.makePeople = async (T, o) => {
   Object.assign(key.shadow.camera, { left: -3.6, right: 3.6, top: 3.4, bottom: -4.4, near: 6, far: 30 }); scene.add(key, key.target);
   const all = new T.Group(), chair = new T.Group(), neck = new T.Group(), inner = new T.Group(), mouth = new T.Object3D(), part = {};
   for (const n of file.scene.children.slice()) { part[n.name] = n; n.material = n.name === 'cloth' ? cloth : n.name === 'hands' ? hand : plain; n.castShadow = n.receiveShadow = true; }
-  neck.position.set(0, -1.15, -.1); inner.position.set(0, 1.15, .1); mouth.position.set(0, -.47, .93); inner.add(mouth); neck.add(inner); chair.add(neck, part.cloth, part.hands, part.chair); chair.rotation.x = -.40; all.add(chair); part.foot.position.y += .9; part.foot.position.z += 2.4; all.add(part.foot); scene.add(all);
-  for (const [k] of WHO) { const h = part['head_' + k], e = part['eyes_' + k]; h.visible = e.visible = false; e.userData.y = e.scale.y; inner.add(h, e); }
+  neck.position.set(0, -1.3, -.1); inner.position.set(0, 1.3, .1); mouth.position.set(0, -.76, .96); inner.add(mouth); neck.add(inner); chair.add(neck, part.cloth, part.hands, part.chair); chair.rotation.x = -.46; all.add(chair); part.foot.position.y += .9; part.foot.position.z += 2.4; all.add(part.foot); scene.add(all);
+  for (const [k] of WHO) { const l = ['head_', 'eyes_', 'shut_', 'open_'].map(n => part[n + k]), [, e, , o2] = l; for (const n of l) n.visible = n.castShadow = false; l[0].castShadow = true; e.userData.y = e.scale.y; o2.userData.s = o2.scale.x; o2.userData.z = o2.position.z; inner.add(...l); }
+  // the mouth is closed until you tap it: k goes from 0, closed, to 1, open
+  const open = k => { const n = WHO[who][0], m2 = part['open_' + n]; part['shut_' + n].visible = k < .12; m2.visible = k >= .12; m2.scale.set(m2.userData.s * (.72 + .28 * k), m2.userData.s * k, m2.userData.s); m2.position.z = m2.userData.z + .05 * (1 - k); };
   let now = 0, who = -1, next = -1, side = 0, slide = 1, half = 0, turn = 0, turnV = 0, held = false, blink = 2, fly = -1, done = null, veilK = 0, a = 120, b = 480, away = 0;
   const pos = V(0, 0, 0), tgt = V(0, 0, 0), m = V(0, 0, 0), q = V(0, 0, 0), up = V(0, 0, 0), e = V(0, 0, 0);
-  function wear(i) { if (who >= 0) { part['head_' + WHO[who][0]].visible = part['eyes_' + WHO[who][0]].visible = false; } who = i; const [k, c, s] = WHO[i]; part['head_' + k].visible = part['eyes_' + k].visible = true; cloth.color.copy(col(c)).multiplyScalar(.5); hand.color.copy(col(s)); blink = 1.2; }
+  function wear(i) { if (who >= 0) for (const n of ['head_', 'eyes_', 'shut_', 'open_']) part[n + WHO[who][0]].visible = false; who = i; const [k, c, s] = WHO[i]; part['head_' + k].visible = part['eyes_' + k].visible = true; open(0); cloth.color.copy(col(c)).multiplyScalar(.5); hand.color.copy(col(s)); blink = 1.2; }
   const me = { scene, cam, key, get flying() { return fly >= 0; }, get who() { return who; }, get sliding() { return slide < 1; },
     // the next patient: this one leaves to one side, the other comes in from the other side
     show(i, push) { if (fly >= 0) return; if (who < 0 || !push || o.calmer.matches) { wear(i); slide = 1; half = 1; all.position.x = 0; return; } if (i === who && slide >= 1) return; next = i; side = push; slide = 0; half = 0; },
     area(top, bottom) { a = top; b = bottom; },     // the part of the screen the words leave free
     drag(dx) { held = true; turnV = 0; turn = clamp(turn + dx * .006, -.7, .7); }, drop() { held = false; },
     // is this spot on the face? The whole face counts, because a small target is hard to hit with a thumb
-    hit(x, y, w, h) { if (fly >= 0 || slide < 1) return false; mouth.getWorldPosition(m).project(cam); q.set(0, 1.0, 0); inner.localToWorld(q).project(cam); const mx = (m.x + 1) / 2 * w, my = (1 - m.y) / 2 * h, size = Math.max(44, Math.abs((1 - q.y) / 2 * h - my)); return Math.hypot(x - mx, y - (my - size * .35)) < size * .95; },
+    hit(x, y, w, h) { if (fly >= 0 || slide < 1) return false; mouth.getWorldPosition(m).project(cam); q.set(0, .7, 0); inner.localToWorld(q).project(cam); const mx = (m.x + 1) / 2 * w, my = (1 - m.y) / 2 * h, size = Math.max(44, Math.abs((1 - q.y) / 2 * h - my)); return Math.hypot(x - mx, y - (my - size * .35)) < size * .95; },
     go(then) { if (fly >= 0) return; if (slide < 1 && half === 0) wear(next); slide = 1; all.position.x = 0; done = then; if (o.calmer.matches) { me.land(); return; } fly = 0; },
     land() { fly = -1; veilK = 1; const f = done; done = null; if (f) f(); },
     hide() { away = 1; },   // after the flight they are not there at first, and then come up behind the table
@@ -40,7 +42,7 @@ window.makePeople = async (T, o) => {
     get seen() { return who >= 0 && away < 1; },
     step(dt, mode, w, h) { now += dt; const on = mode === 'chair' || away < 1 || mode; if (mode === 'chair') away = 0; else away = clamp(away + (mode ? -dt : dt) * 2.6, 0, 1);
       if (mode === 'visit') { const t = document.getElementById('hint').getBoundingClientRect(), top = Math.max(t.bottom, 62) + 8; a = top; b = top + Math.max(46, h * (.5 - 14.8 / Math.max(41 * h / w, 56)) - top) * 1.3; }   // from under the sentence down to the far edge of the table
-      if (fly >= 0) { fly = Math.min(1, fly + dt / .95); veilK = ease(clamp((fly - .58) / .36, 0, 1)); if (fly >= 1) me.land(); }
+      if (fly >= 0) { fly = Math.min(1, fly + dt / .95); veilK = ease(clamp((fly - .36) / .34, 0, 1)); if (fly >= .72) me.land(); }   // the screen is white now, so the teeth can come
       else if (veilK > 0) veilK = Math.max(0, veilK - dt * 2.2);
       const op = ease(veilK).toFixed(3); if (o.veil.style.opacity !== op) { o.veil.style.opacity = op; o.veil.hidden = veilK <= 0; }
       if (!on || who < 0) { o.ring.hidden = true; return; }
@@ -48,7 +50,8 @@ window.makePeople = async (T, o) => {
       if (!held) { turnV += (-turn * 40 - turnV * 9) * dt; turn += turnV * dt; }
       const f = WHO[who][3], still = o.calmer.matches ? 0 : 1, br = Math.sin(now * (1.5 + f)) * still;
       all.rotation.y = turn * .8; part.cloth.position.z = part.cloth.userData.z + .012 * br; part.hands.position.y = part.hands.userData.y + .010 * br;
-      neck.rotation.set(.16 + .018 * br, turn * .35 + still * (.07 * Math.sin(now * .55) + f * .10 * Math.sin(now * 1.7) * Math.sin(now * .43)), still * (.03 * Math.sin(now * .4) + f * .02 * Math.sin(now * 2.3)));
+      neck.rotation.set(.20 + .018 * br, turn * .35 + still * (.07 * Math.sin(now * .55) + f * .10 * Math.sin(now * 1.7) * Math.sin(now * .43)), (who % 2 ? -.045 : .05) * (1 - f) + still * (.03 * Math.sin(now * .4) + f * .02 * Math.sin(now * 2.3)));
+      open(fly >= 0 ? ease(clamp(fly / .34, 0, 1)) : 0);
       blink -= dt; if (blink < -.16) blink = (2.2 + Math.random() * 3) * (1 - .5 * f); const ey = part['eyes_' + WHO[who][0]]; ey.scale.y = ey.userData.y * (blink < 0 && still ? Math.max(.08, Math.abs(blink + .08) / .08) : 1);
       scene.updateMatrixWorld();
       // where you stand: the head and the bib fill what the words leave free
