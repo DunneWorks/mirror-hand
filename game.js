@@ -341,7 +341,7 @@ function layChips(patient, visit) {  // every patient has their own mouth; the s
       const share = weak === 'front' ? (at === 1 ? extra : 0) : weak === 'back' ? (at >= 2 ? Math.floor(extra / 4) + (at - 2 < extra % 4 ? 1 : 0) : 0) : Math.floor(extra / 6) + (at < extra % 6 ? 1 : 0);
       for (let i = share; i > 0; i--) wishes.push(weak === 'gaps' ? 'gap' : 'mid');
     } else for (let i = Math.round(pl.count * load * MIX[weak][at]) + (rnd() < .35 ? 1 : 0) - (rnd() < .25 ? 1 : 0); i > 0; i--) wishes.push(rnd() < (weak === 'gaps' ? .85 : .1) ? 'gap' : 'any');
-    let tries = 0;
+    let tries = 0; const plan = [];
     for (const wish of wishes) for (let ok = false; !ok && tries < 900; tries++) {
       const atGap = wish === 'gap' && gapsHere.length > 0, s = atGap ? gapsHere[Math.floor(rnd() * gapsHere.length)] + (rnd() < .5 ? -1 : 1) * (.7 + rnd() * .8) : pl.lo + 1 + rnd() * (pl.hi - pl.lo - 2);
       if (!atGap && nearGap(s) && (wish === 'mid' || rnd() < .7)) continue;
@@ -351,7 +351,12 @@ function layChips(patient, visit) {  // every patient has their own mouth; the s
       // where they now clean well only every sixth new piece grows, where they clean on some days every second one. Counted, not rolled.
       const zone = zoneOf(pl, s); if (back && zone && care[zone]) { heard[zone]++; if (heard[zone] % (care[zone] === 2 ? TUNE.keep : 2)) continue; }
       const heavy = at >= 1, form = deep ? '' : atGap ? 'wedge' : heavy && up === 0 && rnd() < (has('late') ? .55 : load > 1.1 ? .36 : .18) ? 'ledge' : '';
-      taken.push([s, y]); putChip(pl, s, low + (y - low) * .2, rr, deep, form); } }   // the plan of the mouth stays as it was, but what sat high on a tooth slides down: plaque grows along the gum
+      taken.push([s, y]); plan.push({ s, y, rr, deep, form, low, high: y > low + .01 }); }
+    // plaque grows along the gum, so what sits high on a tooth slides down to it, to the nearest free spot on the same kind of tooth. It never lands on another piece: then you would scrape and see nothing come off.
+    const there = back ? chips.filter(c => c.pl === pl).map(c => [c.s, c.y]) : [], free = (me, s, y) => !plan.some(o => o !== me && Math.abs(o.s - s) < 1.9 * big && Math.abs(o.y - y) < 2 * big) && !there.some(t => Math.abs(t[0] - s) < 1.9 * big && Math.abs(t[1] - y) < 2 * big);
+    for (const c of plan) if (c.high) for (let k = 0; k < 29; k++) { const s = c.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .35; if (s < pl.lo + 1 || s > pl.hi - 1 || (k && !c.form && nearGap(s)) || (k && c.form) || zoneOf(pl, s) !== zoneOf(pl, c.s)) continue;
+      const g = gumAt(pl.side, s), y = g + c.rr * .8 + (c.y - c.low) * .2; if (c.rr > (topAt(pl.side, s) - g) / 2.4 || !free(c, s, y)) continue; c.s = s; c.y = y; break; }
+    for (const c of plan) putChip(pl, c.s, c.y, c.rr, c.deep, c.form); }
   // ten years without a cleaning: the gum is already sore next to the two biggest lumps of every place
   if (!back && has('late')) for (const pl of PLACES) for (const c of chips.filter(c => c.pl === pl && c.state === 1).sort((a, b) => b.r - a.r).slice(0, 2)) sore.push({ pl, a: Math.max(pl.lo, c.s - 3), b: Math.min(pl.hi, c.s + 3) });
   sore.sort((p, q) => PLACES.indexOf(p.pl) - PLACES.indexOf(q.pl) || p.a - q.a); const joined = [];
