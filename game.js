@@ -55,7 +55,7 @@ const sm = (a, b, t) => { t = clamp((t - a) / (b - a), 0, 1); return t * t * (3 
 const stage = $('stage'), canvas = $('view');
 const r = new T.WebGLRenderer({ canvas, antialias: true });
 r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .8; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;   // draw() asks for the shadows once per picture. By itself three.js works them out again for the mirror, for the wall and for the patient
-const GROUND = 0x8fb4b1, GLASS = 0xd3dae3; r.setClearColor(GROUND);  // daylight on one calm colour, like a product photo: the white teeth are the brightest thing in the picture
+const GROUND = 0x8fb4b1, GLASS = 0xc4c8be; r.setClearColor(GROUND);  // daylight on one calm colour, like a product photo: the white teeth are the brightest thing in the picture
 const scene = new T.Scene();
 { // what the wet teeth and the steel reflect: a bright lamp overhead, a tall window to the left, a warm strip to the right, and dark shapes between them.
   // Bright next to dark is what makes steel look like steel and enamel look wet.
@@ -153,16 +153,18 @@ if (REAL) {
   for (const o of file.scene.children.slice()) { if (!o.isMesh) continue; o.material = M2[o.material.name] || bodyMat; o.receiveShadow = true; o.castShadow = false; made[o.name] = o; (/^up_/.test(o.name) ? upInner : soft).add(o); }
   made.base.material = bodyMat;
 } else { made.base.material = made.base.material.clone(); made.base.material.vertexColors = false; }  // in the plaster look the base is plaster all over
-// ---- the patient in the chair, for the start screen (people.js). If the model does not load, the start screen shows the mouth as before.
-// A trial behind ?room: nobody sits there. A bright practice lies out of focus behind the table, and the mouth itself is what you look at.
-const EMPTY = REAL && new URLSearchParams(location.search).has('room') ? await (async () => {
-  const img = new Image(); if (!await new Promise(ok => { img.onload = () => ok(true); img.onerror = () => ok(false); img.src = 'people/room.webp?v=26'; })) return null;
-  const tex = new T.Texture(img); tex.minFilter = T.LinearMipmapLinearFilter; tex.needsUpdate = true; const u = { map: { value: tex }, box: { value: new T.Vector4() }, blur: { value: 1 } };
+// ---- the room behind the table: a practice in daylight, out of focus. Nobody sits in it. We tried clay figures, and then photographs of people, and both looked fake;
+// the mouth is what this game can show well. The picture turns with the camera, so the room stands still while you walk around the table. Past its edges it runs on
+// mirrored, and one full turn is two pictures, so there is no seam.
+const ROOM = REAL ? await (async () => {
+  const img = new Image(); if (!await new Promise(ok => { img.onload = () => ok(true); img.onerror = () => ok(false); setTimeout(() => ok(false), 6000); img.src = 'model/practice.webp?v=26'; })) return null;
+  const tex = new T.Texture(img); tex.wrapS = tex.wrapT = T.MirroredRepeatWrapping; tex.minFilter = T.LinearMipmapLinearFilter; tex.needsUpdate = true; const u = { map: { value: tex }, box: { value: new T.Vector4() }, blur: { value: 0 }, lin: { value: 0 } }, d = new T.Vector3();
   const m = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 at; void main() { at = position.xy * .5 + .5; gl_Position = vec4( position.xy, 0., 1. ); }',
-    fragmentShader: 'uniform sampler2D map; uniform vec4 box; uniform float blur; varying vec2 at; void main() { vec2 p = box.xy + at * box.zw; vec3 c = vec3( 0. ); float n = 0.; for ( int i = 0; i < 12; i ++ ) { float a = float( i ) * 2.399963, r = sqrt( ( float( i ) + .5 ) / 12. ) * blur * .012; c += texture2D( map, clamp( p + vec2( cos( a ), sin( a ) * 1.65 ) * r, .004, .996 ), blur ).rgb; n += 1.; } c = pow( c / n, vec3( .80 ) ); gl_FragColor = vec4( mix( c, vec3( .90, .94, .93 ), .22 ), 1. ); }' }));
+    fragmentShader: 'uniform sampler2D map; uniform vec4 box; uniform float blur, lin; varying vec2 at; void main() { gl_FragColor = vec4( mix( pow( texture2D( map, box.xy + at * box.zw, blur ).rgb, vec3( .8 ) ), vec3( .90, .94, .93 ), .22 ), 1. ); if ( lin > .5 ) gl_FragColor.rgb = pow( gl_FragColor.rgb, vec3( 2.2 ) ); }' }));
   m.frustumCulled = false; const sc = new T.Scene(), eye = new T.Camera(); sc.add(m); let near = 0;
-  return { scene: sc, eye, fit(w, h, close) { near += ((close ? 1 : 0) - near) * .12; const H = h * (.42 + .10 * near), s = Math.max(w * 1.02 / img.naturalWidth, H / img.naturalHeight), W = s * img.naturalWidth, G = s * img.naturalHeight, x = (w - W) * (.06 + .10 * near); u.box.value.set(-x / W, 1 - h / G, w / W, h / G); u.blur.value = .55 + 1.1 * near; } }; })() : null;
-const PEOPLE = REAL && !EMPTY && window.makePeople ? await window.makePeople(T, { environment: scene.environment, calmer: matchMedia('(prefers-reduced-motion: reduce)'), veil: $('veil'), photos: $('photos'), ring: $('tapHere'), canTap: () => canPlay(sel) && $('progress').hidden && $('ask').hidden }).catch(() => null) : null;
+  return { scene: sc, eye, step(dt, close) { near += ((close ? 1 : 0) - near) * (1 - Math.exp(-dt * 5)); },
+    fit(w, h, cam, glass) { u.lin.value = glass ? 1 : 0; cam.getWorldDirection(d); const turn = Math.atan2(-d.x, -d.z) / Math.PI, tilt = Math.asin(clamp(-d.y, -1, 1)) - .8, H = h * (.42 + .08 * near), s = Math.max(w * 1.02 / img.naturalWidth, H / img.naturalHeight), W = s * img.naturalWidth, G = s * img.naturalHeight;
+      u.box.value.set(.03 - turn, 1 - h / G - tilt * .3, w / W, h / G); u.blur.value = 2.2 * near; } }; })() : null;
 const LEAN0 = REAL ? .70 : .93, LEAN1 = REAL ? .82 : 1.19;   // a real mouth is looked into from the front, through the lips; the teaching model from higher up
 const teeth = JAW.teeth;
 
@@ -445,7 +447,7 @@ const GLOSS = [...new Set([enamel, gumMat, bodyMat, tongueMat, enamelUp, gumUp, 
 function quality(q) { Q = q; still = 0; sharpness(false); fit();
   r.shadowMap.enabled = sun.castShadow = q > 0; const size = q === 2 ? 1024 : 512; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   for (const g of GLOSS) { g.m.clearcoat = q === 2 || (q === 1 && g.teeth) ? g.cc : 0; g.m.sheen = q === 2 ? g.sh : 0; }
-  rt.setSize([512, 640, 768][q], [512, 640, 768][q]); if (PEOPLE) PEOPLE.key.castShadow = q > 0; for (const s of PEOPLE ? [scene, PEOPLE.scene] : [scene]) s.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+  rt.setSize([512, 640, 768][q], [512, 640, 768][q]); scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
 new ResizeObserver(fit).observe(stage); fit();
 const tmp = V(), tmp2 = V();
 // Is anything on this picture different from the last one? While you lean in and only look, nothing is, so the phone draws one sharp picture and then rests.
@@ -454,14 +456,12 @@ function looksLike() { let n = 0; for (const c of chips) n = (n * 31 + c.state *
   const a = tool.position, b = cam.position, c = cam.quaternion; return [b.x, b.y, b.z, c.x, c.y, c.z, c.w, a.x, a.y, a.z, tool.rotation.x, tool.rotation.y, tool.rotation.z, rig.rotation.y, rig.position.x, rig.position.z, rig.scale.x, fog, upShow].map(v => v.toFixed(3)).join() + kind + tool.visible + n + '/' + crumbs.length + '/' + gCol.version + '/' + Q; }
 const busy = () => view !== 'place' || intro || ended || tk < 1 || trayT < 3 || swap > 0 || inHand < 1 || toolT < 1 || glassIn > 0 && glassIn < 1 || flying.length || washed.length || glints.length || ringLife > 0 || rains || pid !== null && kind === 'spray' || nicked.some(z => z.bead && (z.wash || z.grow < 1));
 function show() {   // true if something was drawn
-  if (intro && known && PEOPLE && PEOPLE.covered) return false;   // a photograph covers the whole screen. It is only drawn behind it until the game knows how quick this phone is
   if (busy()) still = 0; else { const now = looksLike(); still = now === seenAs ? still + 1 : 0; seenAs = now; }
   if (still > 12) return false;
-  const on = intro || still === 12; if (on !== crisp) sharpness(on);   // the patient in the chair is light to draw, so that picture is always sharp
+  const on = still === 12; if (on !== crisp) sharpness(on);   // once nothing moves, one sharp picture is drawn and stays
   draw(); return true;
 }
 function draw() {
-  if (PEOPLE && intro) { r.shadowMap.needsUpdate = true; return r.render(PEOPLE.scene, PEOPLE.cam); }   // somebody sits in the chair; the teeth are only drawn once you are at them
   if (rig.visible) {
     N.set(0, 0, 1).applyQuaternion(disc.quaternion).applyAxisAngle(UP, rig.rotation.y); M.copy(rig.position); glassPlane.set(N, -N.dot(M) - .3);
     vcam.position.copy(cam.position).addScaledVector(N, -2 * tmp.copy(cam.position).sub(M).dot(N)); vcam.lookAt(M); vcam.fov = 2 * Math.asin(Math.min(.99, R * rig.scale.x / vcam.position.distanceTo(M))) * 180 / Math.PI * 1.03; vcam.updateProjectionMatrix();
@@ -469,11 +469,11 @@ function draw() {
     // the camera behind the mirror must not see what lies between it and the glass, so its picture starts exactly at the glass (Lengyel's oblique near plane)
     glassPlane.applyMatrix4(vcam.matrixWorldInverse); cut.set(glassPlane.normal.x, glassPlane.normal.y, glassPlane.normal.z, glassPlane.constant); { const e = vcam.projectionMatrix.elements; cutQ.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(cutQ)); e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; }
     glassMat.uniforms.vp.value.multiplyMatrices(vcam.projectionMatrix, vcam.matrixWorldInverse);
-    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.shadowMap.needsUpdate = !sun.shadow.map; r.setRenderTarget(rt); r.render(scene, vcam);
+    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.shadowMap.needsUpdate = !sun.shadow.map; r.setRenderTarget(rt); if (ROOM) { ROOM.fit(rt.width, rt.height, vcam, true); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); } r.render(scene, vcam); room.visible = r.autoClear = true;
     r.setRenderTarget(null); rig.visible = true; floor.visible = true; r.setClearColor(GROUND); ring.visible = false;
   } else ring.quaternion.copy(cam.quaternion);
   // while you look at the whole mouth, the patient sits behind the table: first the wall, then the patient, and the table and the teeth over them
-  if (PEOPLE && !ended && PEOPLE.seen) { room.layers.enable(1); cam.layers.set(1); r.render(scene, cam); cam.layers.set(0); room.visible = r.autoClear = false; if (PEOPLE.photo) r.render(PEOPLE.backScene, PEOPLE.backCam); else { r.shadowMap.needsUpdate = true; r.render(PEOPLE.scene, PEOPLE.cam); } r.clearDepth(); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else if (EMPTY) { EMPTY.fit(stage.clientWidth, stage.clientHeight, view === 'place' && !intro); r.clear(); room.visible = r.autoClear = false; r.render(EMPTY.scene, EMPTY.eye); r.clearDepth(); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
+  if (ROOM) { ROOM.fit(stage.clientWidth, stage.clientHeight, cam); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
   ring.visible = true;
 }
 
@@ -777,10 +777,10 @@ const finger = $('finger'); let pid = null, lx = 0, ly = 0, sx = 0, sy = 0, stra
 const showFinger = e => { finger.hidden = false; finger.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; };
 addEventListener('pointerdown', e => { if (e.target.closest('button') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; strayed = false; past = 0; flickOk = true; crossed = false; wake(); $('ghost').dataset.show = ''; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; if (Math.hypot(lx - sx, ly - sy) > 14) strayed = true;   // a finger that went out and came back was a swipe, not a tap
-  if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { if (PEOPLE) PEOPLE.drag(dx); else { spin -= dx * .006; spinV = 0; } } else if (tk >= 1) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
-const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; } if (PEOPLE) PEOPLE.drop();
-  if (PEOPLE && intro && e.type === 'pointerup' && !strayed && performance.now() > deafTill && !e.target.closest('#progress, #ask') && PEOPLE.hit(e.clientX, e.clientY, stage.clientWidth, stage.clientHeight)) callIn();
-  else if (intro && !(PEOPLE && PEOPLE.flying) && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
+  if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
+const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; }
+  if (intro && e.type === 'pointerup' && !strayed && performance.now() > deafTill && !e.target.closest('#progress, #ask, button') && onMouth(e)) callIn();
+  else if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
 for (const b of document.querySelectorAll('#tools [data-tool]')) b.addEventListener('click', () => { wake(); takeTool(b.dataset.tool); });
@@ -819,13 +819,13 @@ function seat(p) {   // put this patient in the chair, at the visit their file s
   if (mid(p)) { visit = f.visit; last = f.last; lastTold = f.lastTold; hist = f.hist || []; Object.assign(care, f.care); Object.assign(told, f.told); } else { visit = 1; last = null; lastTold = null; hist = []; }
   reset(); if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
 }
-function pick(p, push) { if (PEOPLE && PEOPLE.flying) return; sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); if (PEOPLE) PEOPLE.show(sel - 1, push); spinAt = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
+function pick(p, push) { sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); spinAt = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
   // one turn of the turntable, and the tartar of the next mouth comes up along the row from the side you turn to
   const turn = push && !CALMER.matches; if (turn) { spinAt += push * 2 * Math.PI; ['whoName', 'whoSays', 'whoAbout', 'whoState'].forEach((id, i) => $(id).animate([{ opacity: 0, transform: 'translateX(' + push * 26 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40 * i, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' })); }
   for (const c of chips) { c.wave = true; c.pop = turn ? -2.2 - 1.6 * (push * c.s / 54 + 1) / 2 : 0; } startScreen(); }
 // who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
 function nextUp() { for (let i = 1; i <= CASES.length; i++) if (isLive(i)) return i; for (let i = 1; i <= CASES.length; i++) if (mid(i)) return i; for (let i = 1; i <= CASES.length; i++) if (record[i - 1] !== 2) return i; return 1; }
-function home() { saveNow(); kept.open = 0; writeKept(); clockWaits = false; clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); if (PEOPLE) PEOPLE.back(); pick(nextUp()); }
+function home() { saveNow(); kept.open = 0; writeKept(); clockWaits = false; clearTimeout(cardTimer); unhook(); hissOff(); intro = true; document.body.classList.add('intro'); $('start').hidden = false; $('toast').classList.remove('on'); pick(nextUp()); }
 // the eight patients as short marks under the name. A tap on a mark turns to that patient; so does a swipe, or the arrows at the sides.
 const ticks = CASES.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.appendChild(document.createElement('i'));
   b.addEventListener('click', () => { wake(); if (sel !== i + 1) { pick(i + 1, i + 1 > sel ? 1 : -1); tone(520, 640, .06, .06); } }); $('ticks').appendChild(b); return b; });
@@ -834,7 +834,7 @@ $('nextWho').addEventListener('click', () => { wake(); pick(sel + 1, 1); tone(52
 // in the waiting room the model sits in the room that is left between the name above and the patients below, however tall the phone is
 // the model stands in what the words leave free: between the title and the name on the start screen, and above the report at the end of a visit
 function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = intro ? document.querySelector('#start .title').getBoundingClientRect().bottom : 56, b = intro ? document.querySelector('#start .foot').getBoundingClientRect().top : Math.max(a + 190, document.querySelector('#done .card').getBoundingClientRect().top + 74); if (b <= a) return;
-  introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; if (PEOPLE && intro) PEOPLE.area(a, b); }
+  introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; }
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 new ResizeObserver(() => { if (ended && !intro) { introFit(); swing(.7); } }).observe(document.querySelector('#done .card'));
 function startScreen() {
@@ -875,9 +875,9 @@ $('progCopy').addEventListener('click', () => { const p = progress(), text = ['M
 function begin() { if (!intro || !canPlay(sel)) return; const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
   intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
   if (learning() && !seen.size) enter(PLACES[0]); }   // the very first game opens straight on the front teeth: one lump, one tool
-let outOf = false;   // you have just come through the white: the first picture of the teeth starts close to them and draws back, as if you came out of the tooth
-// you tap the mouth, or the button: the view flies into the smile, and behind the white of the tooth the visit begins
-function callIn() { if (!intro || !canPlay(sel) || (PEOPLE && PEOPLE.flying)) return; if (!PEOPLE) return begin(); document.body.classList.add('going'); tone(420, 640, .16, .05); PEOPLE.go(() => { document.body.classList.remove('going'); tryBetter(); begin(); PEOPLE.hide(); outOf = true; deaf(600); }); }   // a slow second tap must not land on a marker that has only just come up
+// you tap the mouth, or the button, and the view moves down to it
+const finger3 = new T.Raycaster(), onMouth = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); return finger3.intersectObjects(Object.keys(made).filter(k => /^(tooth|gum|base)/.test(k) && made[k].visible).map(k => made[k]), false).length > 0; };
+function callIn() { if (!intro || !canPlay(sel)) return; tone(420, 640, .16, .05); tryBetter(); begin(); deaf(600); }   // a slow second tap must not land on a marker that has only just come up
 $('go').addEventListener('click', () => { wake(); callIn(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
 $('home').addEventListener('click', () => { wake(); stopHere(); });
@@ -895,7 +895,7 @@ document.addEventListener('click', e => { if (!e.isTrusted) return; if (performa
 const armBack = () => { try { if (!history.state || !history.state.inside) history.pushState({ inside: true }, ''); } catch (e) {} };
 addEventListener('pointerup', armBack); addEventListener('click', armBack);
 addEventListener('popstate', () => { if (!$('progress').hidden) { $('progress').hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
-addEventListener('keydown', e => { if (intro && !(PEOPLE && PEOPLE.flying) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
+addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
 $('sharp').addEventListener('click', () => { slim = 1; ceiling = 2; quality(2); keepLevel(); qHold = performance.now() + 2500; gaps = []; startScreen(); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => ask('Erase everything?', 'All your patients, their visits and your progress would be gone. This cannot be undone.', 'Keep everything', 'Erase it all', () => {
@@ -905,14 +905,13 @@ document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('clic
 // ---- every frame
 let prev = performance.now();
 function frame(now) {
-  const gone = (now - prev) / 1000, dt = Math.max(0, Math.min(.05, gone)), w = stage.clientWidth, h = stage.clientHeight; prev = now;
+  const dt = Math.max(0, Math.min(.05, (now - prev) / 1000)), w = stage.clientWidth, h = stage.clientHeight; prev = now;
   // the booked time runs from the first place you lean in on; in the very first visit only once the first teeth are done
   if (!intro && now - keptAt > 1500) { keptAt = now; saveNow(); }
   if (running && !clockWaits && $('ask').hidden && !ended && !intro && !calm && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
   // where you look: the whole mouth, or leaned in on a place. Leaned in, the view slides along when the tip nears the edge.
   if (view === 'place') { const band = place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); scV += ((want - sc) * 49 - scV * 14) * dt; sc += scV * dt; poseFor(place, sc, goal); upp = goal.upp; }
   else { if ((intro || ended) && pid === null) { const want = spinAt + (CALMER.matches ? 0 : .34 * Math.sin(now / 2600)); spinV += ((want - spin) * (ended ? 5 : 22) - spinV * (ended ? 4.4 : 9)) * dt; spin += spinV * dt; } overPose(goal); }   // on the start screen the model sways a little, so you see that it is a thing and not a picture
-  if (outOf) { outOf = false; from.tgt.copy(goal.tgt); from.pos.copy(goal.pos).sub(goal.tgt).multiplyScalar(.72).add(goal.tgt); tk = 0; tkFor = 1.3; }
   if (tk < 1) { tk = Math.min(1, tk + dt / tkFor); const k = smooth5(tk); cur.pos.lerpVectors(from.pos, goal.pos, k); cur.tgt.lerpVectors(from.tgt, goal.tgt, k); if (!CALMER.matches) cur.pos.y += Math.sin(Math.PI * k) * from.pos.distanceTo(goal.pos) * .1; } else { cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); }
   cam.position.copy(cur.pos); cam.lookAt(cur.tgt); cam.updateMatrixWorld();
   const right = tmp.set(1, 0, 0).applyQuaternion(cam.quaternion), fwd = cam.getWorldDirection(tmp2); fwd.y = 0; fwd.normalize();
@@ -955,10 +954,10 @@ function frame(now) {
   if (sore.some(z => z.calm && z.k > 0)) { fadeWait -= dt; if (fadeWait < 0) { for (const z of sore) if (z.calm) z.k = Math.max(0, z.k - dt * .8); paintGum(); } }
   if (red.some(z => z.k > 0 && z.c.state >= 2)) { for (const z of red) if (z.c.state >= 2) z.k = Math.max(0, z.k - dt * .9); paintGum(); }
   if (press > 0) press = Math.max(0, press - dt * .8);
-  // With a patient in the chair the upper jaw stays away: two rows of teeth hanging in the air looked like a body part. What follows is for the look without people.
+  // In the room the upper jaw stays away: two rows of teeth hanging in the air looked like a body part. What follows is for when the room did not load.
   // On the start screen the lower jaw lies alone on the tray, so you see the whole of it. When the patient is called in, the upper jaw comes down into place.
   // With the mirror you look down from above, so it lifts out of the way again.
-  if (REAL) { const want = PEOPLE || EMPTY || intro || ended || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = upShow < .62; upperJaw.rotation.x = -(1 - upShow) * .42; }
+  if (REAL) { const want = ROOM || intro || ended || (view === 'place' && place.side === 0) ? 0 : 1; upShow += (want - upShow) * (1 - Math.exp(-dt * (want ? 3.2 : 7))); upperJaw.visible = upShow > .02; enamelUp.opacity = gumUp.opacity = bodyUp.opacity = Math.min(1, upShow * 1.6); enamelUp.transparent = gumUp.transparent = bodyUp.transparent = upShow < .62; upperJaw.rotation.x = -(1 - upShow) * .42; }
   if (past > 0) past *= Math.exp(-dt * 5);
   if (swap > 0) { swap -= dt; if (swap <= 0) { const k = swapTo; setTool(k); inHand = 0; tone(520, 700, .06, .07); buzz(6); } }
   rain(dt);
@@ -966,23 +965,23 @@ function frame(now) {
   // where the gum was hurt a small drop of blood wells up; the spray rinses it away
   for (const z of nicked) if (z.bead) { if (z.wash) { z.grow -= dt * 4; if (z.grow <= 0) { scene.remove(z.bead); z.bead = null; continue; } } else if (z.grow < 1) z.grow = Math.min(1, z.grow + dt * 1.8); const g = ease(Math.max(0, z.grow)); z.bead.scale.set(.62 * g, .8 * g, .5 * g); }
   if (ringLife > 0) { ringLife -= dt * 2.4; ringMat.opacity = Math.max(0, ringLife) * .8; ring.scale.setScalar(1 + (1 - ringLife) * 2.4); }
-  if (PEOPLE) PEOPLE.step(dt, intro ? 'chair' : view === 'over' && !ended ? 'visit' : '', w, h, gone);
+  if (ROOM) ROOM.step(dt, view === 'place' && !intro && !ended);
   if (exact) { draw(); return true; } return show();
 }
 // A screen that refreshes 120 times a second would have the phone draw twice as often for nothing, so pictures closer than 10 ms apart are skipped.
 // The game times its own pictures and looks at the middle one of sixty. An average would let one hiccup of half a second, such as a message coming in, count as a slow phone.
 // Over 26 ms (under about 38 a second) it steps one level down. If that did not make it quicker, the size of the picture was not the reason (a phone that saves battery
 // may allow only thirty a second, whatever you draw), so it takes the step back and leaves it at that. It tries one level up again when you call in the next patient, where the change hides behind the white, unless that level was too much already.
-let known = false, shown = 0, qHold = performance.now() + 2500, gaps = [], drew = false, smooth = 0, ceiling = 2, fallen = null, pinned = 0, fpsN = 0, fpsT = 0, exact = false;
+let shown = 0, qHold = performance.now() + 2500, gaps = [], drew = false, smooth = 0, ceiling = 2, fallen = null, pinned = 0, fpsN = 0, fpsT = 0, exact = false;
 const fpsEl = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(Object.assign(document.createElement('p'), { className: 'pill', id: 'fps' })) : null;
 const keepLevel = () => { try { localStorage.setItem('mirrorhand.level', String(Q)); } catch (e) {} };
-function tryBetter() { if (smooth < (Q >= ceiling || slim < 1 ? 10 : 4) || Q === 2 && slim === 1) return; smooth = 0; if (slim < 1) slim = 1; else { ceiling = Math.max(ceiling, Q + 1); quality(Q + 1); } gaps = []; qHold = performance.now() + 2500; keepLevel(); }
+function tryBetter() { if (smooth < (Q >= ceiling || slim < 1 ? 10 : 4) || Q === 2 && slim === 1) return; smooth = 0; if (slim < 1) { slim = 1; sharpness(crisp); } else { ceiling = Math.max(ceiling, Q + 1); quality(Q + 1); } gaps = []; qHold = performance.now() + 2500; keepLevel(); }
 addEventListener('pagehide', () => saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); qHold = performance.now() + 1500; gaps = []; });
 function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (gap < 10.5) return; shown = now; const before = drew; drew = frame(now);
   if (fpsEl) { fpsN++; if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' pictures a second \u00b7 level ' + Q + (slim < 1 ? ' small' : ''); fpsN = 0; fpsT = now; } }
   if (now < qHold || !drew || !before) return; gaps.push(gap); if (gaps.length < 60 && !(gaps.length > 9 && gaps.reduce((a, b) => a + b) > 4000)) return;
-  const each = gaps.sort((a, b) => a - b)[gaps.length >> 1]; gaps = []; known = true;
+  const each = gaps.sort((a, b) => a - b)[gaps.length >> 1]; gaps = [];
   if (each <= 20) { smooth++; pinned = 0; } else smooth = 0;
   const settle = () => { qHold = now + 2500; keepLevel(); startScreen(); };
   if (fallen) { const was = fallen; fallen = null; if (each > was.each * .85) { pinned = each * 1.5; slim = was.slim; quality(was.q); return settle(); } }
@@ -995,12 +994,12 @@ function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (g
 if (Q < 2) quality(Q);
 // A phone prepares a tool, a light or a surface when it is drawn for the first time, and that can take half a second. So everything is drawn once now, behind the loading line.
 { const off = [rig, tool, ...Object.values(shapes)].filter(o => !o.visible); for (const o of off) o.visible = true; const four = beadGeo.clone(); four.setAttribute('color', new T.BufferAttribute(new Float32Array(four.attributes.position.count * 4).fill(.5), 4)); const lot = [dye, dyeDeep, dyeHot, stainMat, grit, bloodMat].map(m => add(m === grit || m === bloodMat ? beadGeo : four, m)); overPose(goal); cam.position.copy(goal.pos); cam.lookAt(goal.tgt); cam.updateMatrixWorld(); place = PLACES[1]; rig.position.copy(goal.tgt); const was = intro; intro = false; draw(); intro = was; place = null; for (const o of off) o.visible = false; for (const m of lot) scene.remove(m); }
-sel = played() ? nextUp() : 1; seat(sel); if (PEOPLE) PEOPLE.show(sel - 1); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
+sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 // the page was closed in the middle of a visit, on purpose or not: you are back at the same teeth, with the same tool
 if (kept.open && isLive(kept.open)) { const p = kept.open; pick(p); begin(); if (!ended) toast(firstOf(p) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { people: PEOPLE, onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2 || intro); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },

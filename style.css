@@ -116,8 +116,8 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #file ol { list-style: none; margin: 12px 0 0; padding: 0; }
 #file li + li { margin-top: 6px; }
 
-/* ---- the start screen: the patient in your chair. They fill the screen, and their name and what they say sit on the room itself.
-   No card and no list, because the person is what there is to look at. You swipe to the next patient; eight short marks show where you are and which mouths are healthy. */
+/* ---- the start screen: the patient's mouth on the table, in a bright practice. Their name and what they say stand under it.
+   No card, no list and no face: the mouth is what there is to look at. You swipe to the next patient; eight short marks show where you are and which mouths are healthy. */
 body.intro .top, body.intro #hint { display: none; }
 #start { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
   padding: calc(env(safe-area-inset-top) + 22px) 24px calc(env(safe-area-inset-bottom) + 10px); color: var(--ink);
@@ -135,19 +135,6 @@ body.intro .top, body.intro #hint { display: none; }
 #whoState.work { color: #4a22b0; }
 #whoState.ok { color: #0f6a4f; }
 #start button { pointer-events: auto; }
-/* a quiet ring on the patient's mouth says where to tap. While the view flies in, the words step back. */
-#tapHere { position: absolute; left: 0; top: 0; pointer-events: none; }
-#tapHere i { position: absolute; width: 58px; height: 58px; margin: -29px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .95); box-shadow: 0 0 0 1.5px rgba(18, 48, 47, .28); animation: tapHere 2.4s ease-in-out infinite; }
-@keyframes tapHere { 0%, 100% { transform: scale(.94); opacity: .55; } 50% { transform: scale(1.08); opacity: 1; } }
-/* a patient as a photograph: it covers the room. On a wide screen it stands in the middle and its sides fade into the wall. */
-#photos { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-#photos img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; }
-/* light from above, so that dark words can be read on any wall */
-#photos::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 250px; background: linear-gradient(rgba(226, 235, 232, .86) 40%, rgba(226, 235, 232, 0)); transition: opacity .2s; } body.going #photos::after { opacity: 0; }
-#photos img.soft { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
-#veil { position: absolute; inset: 0; z-index: 1; background: #fdfbf6; pointer-events: none; }
-#start { transition: opacity .28s; } body.going #start { opacity: 0; } body.going #start button { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #tapHere i { animation: none; } }
 #go { display: block; width: 100%; height: 58px; margin-top: 20px; border-radius: 29px; background: var(--ink); color: var(--paper); font: 600 18px/1 var(--text); }
 #go:active { background: #24504e; }
 #go:disabled { background: rgba(18, 48, 47, .14); color: rgba(18, 48, 47, .78); cursor: default; }
