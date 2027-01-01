@@ -100,8 +100,9 @@ window.makePlaque = (T, on) => {
     m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader
       .replace('#include <bumpmap_pars_fragment>', `#include <bumpmap_pars_fragment>
       // how high the crust stands at a spot: the broken edge first, then lumps, then grit. x is the height, y how closed it is, z the pits
-      vec3 crustAt( vec2 uv, vec4 c ) { float big = texture2D( map, uv * .8 + .17 ).a, mid = texture2D( map, uv * 2.1 ).a, tiny = texture2D( map, uv * 6.3 + .31 ).a;
-        float m = big * .5 + mid * .34 + tiny * .16, shut = smoothstep( .30, .44, c.a * 1.15 - .75 * ( m - .5 ) + .16 * c.g * c.a + .3 * c.r );
+      vec3 crustAt( vec2 uv, vec4 c ) { // every layer of the grain is turned another way and pushed about by the one before it. Laid straight on top of each other their edges lined up, and a piece could come out square like a sticker
+        float big = texture2D( map, mat2( .83, .56, -.56, .83 ) * uv * .8 + .17 ).a, mid = texture2D( map, mat2( .26, .97, -.97, .26 ) * uv * 2.1 + .22 * big ).a, tiny = texture2D( map, mat2( .6, -.8, .8, .6 ) * uv * 6.3 + .2 * mid ).a;
+        float m = big * .5 + mid * .34 + tiny * .16, shut = smoothstep( .25, .39, c.a * 1.2 - .8 * ( m - .5 ) + .16 * c.g * c.a + .3 * c.r );
         return vec3( shut * ( .42 + .5 * big + .42 * mid + .2 * tiny ), shut, m ); }`)
       .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `vec3 crustHere = crustAt( vUv, vColor );
       float film = .34 * smoothstep( .02, .6, vColor.a ), age = clamp( .25 + .45 * vColor.g + .5 * vColor.r, 0., 1. );

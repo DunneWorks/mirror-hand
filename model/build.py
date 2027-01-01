@@ -9,8 +9,7 @@
 # Run it from the game folder:   blender -b --python model/build.py
 # It writes:  model/jaw.glb     what you see (teeth, gum, base, tools), with soft shadows painted into the corners
 #             model/surface.js  where the surface is, for the hand: read by game.js
-# For the patient with crowded front teeth:   blender -b --python model/build.py -- crooked
-# It writes:  model/crooked.js  how far each front tooth is turned and moved, and where the surface is then. The straight jaw is not touched.
+# Crooked, worn or receding teeth are no model of their own: game.js moves the points of this one (TEETH and bend).
 #
 # Lengths are roughly millimetres. x is right, y is up, z is toward you (the game's directions).
 
@@ -425,47 +424,7 @@ def to_blender(parts, mats):
         me.materials.append(mats[p.mat]); ob = bpy.data.objects.new(p.name, me); bpy.context.scene.collection.objects.link(ob)
 
 
-# ---- crowded lower front teeth: too wide for the room they have, so they turn and slide over each other.
-# One patient has them. There is no second model to load: game.js moves the points of the straight teeth by these numbers, with the same sums as bend_tooth and
-# bend_gum, and only the map of the surface is measured again. If you change a sum here, change it in game.js (bend) as well.
-# tooth: turn in radians, step outward in mm, lean sideways, times as wide, slide along the arch in mm (to the right), taller in mm. Made up by eye, not from a dental source.
-CROOK = {4: (.20, .85, .05, 1.06, .3, .1), 5: (-.34, -1.25, -.07, 1.20, .45, -.35), 6: (.27, 1.35, .06, 1.20, .25, .45), 7: (-.20, -1.05, -.05, 1.18, .15, -.25),
-         8: (.38, 1.15, -.09, 1.20, -.55, .35), 9: (-.20, -.35, -.03, 1.06, -.1, 0), 10: (.15, -.4, 0, 1.0, 0, 0)}
-
-
-def bend_tooth(p, i):
-    yaw, step, tip, wider, slide, taller = CROOK[i]; ax, az, nx, nz = arch(TEETH[i]['s']); cy, sy = cos(yaw), sin(yaw); out = []
-    for x, y, z in p.v:
-        dx, dz = x - ax, z - az; X = (dx * nz - dz * nx) * wider; Z = dx * nx + dz * nz
-        if y > 4.5: y = 4.5 + (y - 4.5) * (1 + taller / 8)
-        X, Z = X * cy + Z * sy + (y - 4.5) * tip + slide, -X * sy + Z * cy + step
-        out.append((ax + X * nz + Z * nx, y, az - X * nx + Z * nz))
-    p.v = out
-
-
-def shift(s): return sum(c[1] * exp(-((s - TEETH[i]['s'] - c[4]) / (.42 * TEETH[i]['w'])) ** 2) for i, c in CROOK.items())
-
-
-def bend_gum(p):   # the gum goes a part of the way with the tooth that stands in it
-    line = [(S0 + k * DS,) + arch(S0 + k * DS) for k in range(NS)]; L = np.array([(l[1], l[2]) for l in line]); out = []
-    for x, y, z in p.v:
-        s, ax, az, nx, nz = line[int(((L - (x, z)) ** 2).sum(1).argmin())]; s += (x - ax) * nz - (z - az) * nx; d = .6 * shift(s) * sm(.8, 4.6, y); out.append((x + nx * d, y, z + nz * d))
-    p.v = out
-
-
-def main_crooked():
-    rng = random.Random(1907); teeth = [build_tooth(t, i, rng) for i, t in enumerate(TEETH)]; gum = build_gum()
-    for i in CROOK: bend_tooth(teeth[i], i)
-    bend_gum(gum); sides = measure(teeth + [gum]); row = []
-    for i, t in enumerate(TEETH): c = CROOK.get(i, (0, 0, 0, 1, 0, 0)); row.append(dict(s=round(t['s'] + c[4], 3), w=round(t['w'] * c[3] * cos(c[0]), 3)))
-    with open(os.path.join(HERE, 'crooked.js'), 'w') as f:
-        f.write('// Written by model/build.py -- crooked. The crowded front teeth of one patient: how the straight teeth are moved, and where the surface is then.\n')
-        f.write('window.JAW_CROOKED = ' + json.dumps(dict(move=[dict(i=i, s=round(TEETH[i]['s'], 3), w=TEETH[i]['w'], by=c) for i, c in CROOK.items()], teeth=row, sides=sides), separators=(',', ':')) + ';\n')
-    print('crooked.js written in', round(time.time() - T0, 1), 's')
-
-
 def main():
-    if 'crooked' in sys.argv: return main_crooked()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rng = random.Random(1907)
     teeth = [build_tooth(t, i, rng) for i, t in enumerate(TEETH)]; gum = build_gum(); base = build_body()
