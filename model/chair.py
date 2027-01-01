@@ -96,18 +96,23 @@ def build_fold(upper=True):
     face(P, (0, 30, 60)); return P
 
 
-# ---- the tongue: it lies between the lower teeth, a little to one side, as nobody holds it perfectly straight
+# ---- the tongue: a muscle, not a plank. It has a narrow rounded tip behind the lower front teeth, is widest between the molars, arches up in the middle
+# and falls away into the throat. It lies a little to one side, as nobody holds it perfectly straight
 def build_tongue():
-    w, zb, zf = M.inner_width(); P = Part('tongue', 'tongue'); NU, NZ = 56, 84; idx = []; Z0, Z1 = -37.0, zf - 6.0
+    w, zb, zf = M.inner_width(); P = Part('tongue', 'tongue'); NU, NZ = 64, 96; idx = []; Z0, Z1 = -46.0, zf - 5.0; L = Z1 - Z0
+    arch_of = through([(0, 4.6), (.06, 6.4), (.18, 8.2), (.33, 11.0), (.48, 13.6), (.6, 14.0), (.72, 11.6), (.86, 6.4), (1, 1.2)])      # how high the back of it lies, from the tip to the throat
     for i in range(NZ + 1):
-        q = i / NZ; z = lerp(Z0, Z1, q); front = Z1 - z; tip = math.sqrt(max(0.0, 1 - (1 - sm(0, 1, clamp(front / 15, 0, 1)) ** .8) ** 2)) if front < 15 else 1.0
-        half = max(.3, (min(w(clamp(z, zb, zf)), 19.4) - 1.7) * tip); high = lerp(7.4, 13.6, sm(Z1 - 4, Z0 + 16, z)) * math.sqrt(clamp(front / 9, 0, 1)) + .3; lean = 1.1 * sm(6, 30, front) * sin(front * .05); pts, tints, uvs = [], [], []
+        q = (i / NZ) ** .999; z = lerp(Z0, Z1, 1 - (1 - q) ** 1.35); front = Z1 - z; f = front / L                          # more rows towards the tip, where it bends most
+        round_ = (1 - (1 - clamp(front / 27, 0, 1)) ** 2.25) ** .62; half = max(.25, (min(w(clamp(z, zb, zf)), 19.6) - 1.5) * round_ * (1 - .16 * sm(.5, 1, f)))
+        high = arch_of(f) * math.sqrt(1 - (1 - clamp(front / 6.5, 0, 1)) ** 2) + .25; lean = 1.3 * sm(6, 34, front) * sin(front * .047); mid = .035 * sin(z * .13) + .02 * sin(z * .31); pts, tints, uvs = [], [], []
         for j in range(NU + 1):
-            u = lerp(-1, 1, j / NU); a = abs(u); dome = (1 - a ** 2.5) ** .62 if a < 1 else 0.0
-            groove = .95 * exp(-((u + .03 * sin(z * .16)) / .13) ** 2) * sm(3, 16, front) * sm(Z0 + 3, Z0 + 20, z)
-            wave = .28 * sin(z * .31 + u * 3.1) * (1 - a) + .22 * sin(z * .17 - u * 5.0) + .25 * sin(z * .9) * sm(.72, .95, a) * (1 - sm(.97, 1, a))   # soft, never even; the edge shows where the teeth rest against it
-            y = -.6 + high * dome - groove + wave * min(1, dome * 2)
-            pts.append((u * half + lean, y, z)); tints.append(light(tuple(v * lerp(1, .66, sm(0, -36, z)) * (1 - .14 * exp(-((u + .03 * sin(z * .16)) / .07) ** 2) * sm(3, 16, front)) for v in lerp3((.84, .50, .52), lerp3((.93, .66, .66), (.95, .74, .72), sm(.1, .6, 1 - a)), dome ** 1.6)))); uvs.append((z / 14, u * half / 14))
+            u = lerp(-1, 1, j / NU); a = abs(u); dome = max(0.0, 1 - a ** 2.25) ** .56
+            deep = sm(7, 24, front) * (1 - sm(.5, .74, f)); groove = (1.0 * exp(-((u - mid) / .2) ** 2) + .35 * exp(-((u - mid) / .055) ** 2)) * deep * (.8 + .2 * sin(z * .4))      # a soft valley with a fine line in it; both end before the tip
+            edge = sm(.66, .9, a) * (1 - sm(.96, 1, a)) * sm(10, 22, front); wave = .34 * sin(z * .23 + u * 2.6) * (1 - a) + .24 * sin(z * .13 - u * 4.4) + .26 * sin(z * .78 + (1 if u > 0 else 0)) * edge      # never even; the teeth leave soft dents along its edge
+            y = -.6 + high * dome - groove * min(1, high / 8) + wave * min(1, dome * 2) * min(1, high / 6)
+            coat = sm(.25, .6, f) * (1 - sm(.1, .75, a)) * .5; rim = lerp3((.80, .44, .47), (.93, .64, .64), dome ** 1.5); col = lerp3(rim, (.95, .78, .75), coat); col = lerp3(col, (.93, .58, .59), .55 * (1 - sm(4, 20, front)))      # pinker at the tip and the edges, paler on its back
+            shade = lerp(1, .58, sm(-6, -37, z)) * (1 - .1 * exp(-((u - mid) / .07) ** 2) * deep)
+            pts.append((u * half + lean, y, z)); tints.append(light(tuple(v * shade for v in col))); uvs.append((z / 14, u * half / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 200, 0)); return P
