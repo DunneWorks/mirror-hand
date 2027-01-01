@@ -73,9 +73,9 @@ def build_veil():
         v = i / (NV - 3); roll = clamp((v - 1) * (NV - 3) / 3, 0, 1); v = min(v, 1.0); pts, tints, uvs = [], [], []
         for j in range(NU + 1):
             u = lerp(-1, 1, j / NU); a = abs(u); x = u * half; x0, y0, z0 = M.up((x, .5 - 9.7 * max(0.0, 1 - a ** 2.6) ** .8, Z0 + 2.5))
-            drop = exp(-(abs(x) / 3.1) ** 2.6); edge = lerp(28.0, 3.0, a ** 2.3) - 9.5 * drop; back = -43.5 + 5.0 * a ** 2
+            drop = exp(-(abs(x) / 3.1) ** 2.6); edge = lerp(28.0, 3.0, a ** 2.3) - 5.5 * drop; back = -43.5 + 5.0 * a ** 2
             y = lerp(y0, edge, v) + 1.2 * roll; z = lerp(z0, back, sm(0, 1, v) * .6 + .4 * v) + 1.7 * drop * sm(.55, .9, v) * (1 - roll) - 3.2 * roll
-            far = sm(.5, .95, a); pts.append((x * (1 + .22 * far), y, z - 7.0 * far)); tints.append(light(lerp3(lerp3((.60, .345, .345), (.58, .31, .31), drop * sm(.5, .9, v)), (.44, .235, .24), clamp(.8 * roll + far, 0, 1)))); uvs.append((x / 14, y / 14))
+            far = sm(.5, .95, a); pts.append((x * (1 + .22 * far), y, z - 7.0 * far)); tints.append(light(lerp3(lerp3((.60, .345, .345), (.36, .18, .185), drop * sm(.4, .9, v)), (.44, .235, .24), clamp(.8 * roll + far, 0, 1)))); uvs.append((x / 14, y / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 20, 60)); return P
