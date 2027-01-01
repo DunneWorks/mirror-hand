@@ -287,6 +287,17 @@ body.asking .top, body.asking #tools, body.asking #finish, body.asking #toDesk, 
 .sk u { position: relative; grid-column: 1 / -1; height: 7px; border-radius: 4px; background: rgba(18, 48, 47, .13); text-decoration: none; }
 .sk s { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: #2f6f69; } .sk em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
 .sk.low s { background: var(--dye); } .sk.low i { color: #4a22b0; font-weight: 600; }
+/* the report card in words: what goes well, the one thing to work on, and where on the teeth */
+#progress #progHead { font-size: 32px; line-height: 1.08; margin-bottom: 10px; }
+#progress h3 { margin: 0; font: 600 17px/1.25 var(--text); }
+.tell { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(18, 48, 47, .2); } .tell[hidden], #mapBox[hidden] { display: none; }
+.tell.good h3 span { color: var(--ok); } .tell.next h3 span { color: #4a22b0; }
+#progress .tell p { margin-top: 5px; } #lowGo { height: 50px; margin-top: 14px; font-size: 17px; }
+#mapBox { margin: 24px 0 0; } #mapBox figcaption { font: 600 17px/1.25 var(--text); } #missed { display: block; width: 100%; height: 196px; margin-top: 8px; } #progress #mapBox p { margin-top: 2px; font: 500 14.5px/1.35 var(--text); color: rgba(18, 48, 47, .8); }
+#progress #progMark { margin-top: 3px; font: 500 14.5px/1.35 var(--text); color: rgba(18, 48, 47, .8); } #progress #progMark[hidden] { display: none; }
+#mapBox + h3, .tell + h3 { margin-top: 26px; }
+#pracList .none .sk u { display: none; } #pracList .none .sk { padding-bottom: 3px; } #pracList .none .sk i { color: rgba(18, 48, 47, .72); }
+#pracList small span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(18, 48, 47, .4); } #pracList small em { float: right; font-style: normal; }
 #card { margin-top: 12px; } #report #learn { margin-top: 8px; }
 @media (max-height: 699px) { .sk { padding: 6px 0; gap: 5px 12px; } .sk b { font-size: 15.5px; } .sk i { font-size: 14.5px; } .ways { margin-top: 8px; } .ways button { height: 38px; } }
 

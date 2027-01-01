@@ -10,7 +10,7 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
 </head>
 <body class="intro">
 
@@ -113,8 +113,13 @@
   <div class="card">
     <h1>Mirror Hand</h1>
     <div class="ways" role="group" aria-label="Two ways to play"><button type="button" id="progBack" aria-pressed="false">Patients</button><button type="button" aria-pressed="true">Skills</button></div>
-    <h2>Report card</h2>
+    <h2 id="progHead">Report card</h2>
     <p id="progSum"></p>
+    <div id="goodBox" class="tell good"><h3>Going well: <span id="goodName"></span></h3><p id="goodWhy"></p></div>
+    <div id="lowBox" class="tell next"><h3>Work on next: <span id="lowName"></span></h3><p id="lowWhy"></p><p id="lowTip"></p><button type="button" id="lowGo">Practise this</button></div>
+    <figure id="mapBox"><figcaption>Where tartar stayed on</figcaption><canvas id="missed" role="img" aria-label="Tooth chart with violet lines where tartar stayed on"></canvas><p>Thicker lines: more pieces. The sides that face the middle are the tongue side.</p></figure>
+    <h3>All five skills</h3>
+    <p id="progMark">The thin mark is where you stood before.</p>
     <div id="pracList"></div>
     <button type="button" id="toDay" class="soft">Mouth of the day</button>
     <button type="button" id="progSend" class="plain">Send to my teacher</button>
@@ -148,11 +153,11 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=33"></script>
-<script src="model/crooked.js?v=33"></script>
-<script src="model/upper.js?v=33"></script>
-<script src="plaque.js?v=33"></script>
-<script src="report.js?v=33"></script>
-<script src="game.js?v=33"></script>
+<script src="model/surface.js?v=34"></script>
+<script src="model/crooked.js?v=34"></script>
+<script src="model/upper.js?v=34"></script>
+<script src="plaque.js?v=34"></script>
+<script src="report.js?v=34"></script>
+<script src="game.js?v=34"></script>
 </body>
 </html>
