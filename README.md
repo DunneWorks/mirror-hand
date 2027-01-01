@@ -103,6 +103,12 @@ What is made simple on purpose:
 - `model/room.py`: makes the mouth for that page. Run it after `build.py` with `blender -b --python model/room.py`. It writes `model/room.glb` (the same teeth, gum and tongue as the game, with rounded bases, the hinge, and thin plates for the dummy, all soft shadow painted in), `model/room-shadow.png` (the shadow on the table) and `model/room.json`. It does not touch the game's files.
 - `ar.html`: a test on its own, not the game. On an Android phone it opens the camera and puts the mouth where you tap, on a table or on a training dummy, and you turn, tilt, lift and resize it by hand until it fits. It is kept light (no shadows, simple surfaces) and counts the pictures a second. A first try inside the game was far too slow on a mid-range phone and was taken out. Nobody has run this page on a phone yet.
 
+## Anna up close (since version 58)
+
+`model/head.py` turns the red of her upper lip outwards when her mouth is open (before, it folded under and skin met teeth), gives the lips fine upright lines and softens two dark marks beside the mouth. In `putHead` her skin gets pores from `skinRelief`, shine that differs from place to place, and light that turns warm before it turns dark. `pores` is scaled by `27.`: at 10 it looked like orange peel.
+
+The firm gum now darkens into the loose tissue below it, and the fold starts in the same colour. Read first: the change of colour and the dimples only on the firm gum are described ([mucogingival junction](https://en.wikipedia.org/wiki/Mucogingival_junction), [oral landmarks, eCampusOntario](https://ecampusontario.pressbooks.pub/oralfacialonline/?p=579)). That the line is slightly wavy was not in what was read, so it is a guess. Compare with `shots/anna.js`, and measure Anna's speed with `heavyAnna`, not `heavy`, which still shows the drawn face.
+
 ## The bridge in Anna's first visit (since version 57)
 
 Behind Anna's lower front teeth the tartar has grown into one thick piece across several teeth (`bridge` in `CASES`, `layBridge`, `bigWork`). It is part of a normal visit: each chunk counts, leaves crumbs, a rough patch or a small bit, and is rinsed and polished like everything else. `?big` opens that first visit from its beginning and keeps it in the browser tab only, so nothing saved is touched.

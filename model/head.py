@@ -81,6 +81,15 @@ col = lerp(col, lid * (1 - .62 * lash - .04 * fold)[:, :, None], k); nrm = lerp(
 # the inside of the lips, in the free strip: from the red of the lip to the darker red of the cheek
 lips = front & (np.abs(where[:, :, 0]) < .09) & (np.abs(Z - SEAM) < .028) & (np.abs(Z - SEAM) > .012); red = np.median(col[lips], 0)
 d_ = (Z - SEAM) / .0075; k = (np.exp(-d_ ** 4) * sm(.19, .168, np.abs(where[:, :, 0])) * front)[:, :, None]; col = lerp(col, red * lerp(.80, 1, np.clip(np.abs(d_), 0, 1))[:, :, None], k); nrm = lerp(nrm, np.array([.5, .5, 1.]), k)      # the dark line between the lips tore into crumbs when they open; the groove itself makes the line when they are closed
+# her lips: a lighter, living red with the fine upright lines lips have, strongest on the upper one, which was nearly brown; and the two dark commas beside the mouth go back to a soft fold
+def soft(a, n):
+    for _ in range(3):
+        for ax in (0, 1): c_ = np.cumsum(np.pad(a, [(n + 1, n) if i == ax else (0, 0) for i in range(3)], 'edge'), ax); a = (np.take(c_, range(2 * n + 1, c_.shape[ax]), ax) - np.take(c_, range(0, c_.shape[ax] - 2 * n - 1), ax)) / (2 * n + 1)
+    return a
+X_ = where[:, :, 0]; dl = Z - SEAM; ratio = col[:, :, 1] / np.maximum(.01, col[:, :, 0]); lipm = sm(.71, .60, ratio) * front * sm(.185, .165, np.abs(X_)) * sm(.075, .06, np.abs(dl)); lipm = np.maximum(lipm, k[:, :, 0]); rng = np.random.default_rng(7)
+ang = X_ / (1 + 3.2 * np.abs(dl)); line_ = lambda f, s: np.interp(ang * f, np.arange(-90, 91), np.random.default_rng(s).standard_normal(181)); lines = .6 * line_(210, 1) + .4 * line_(390, 2)
+lift_ = np.where(dl > 0, 1, .35)[:, :, None]; col = lerp(col, np.clip(col * (1 + lift_ * np.array([.06, -.05, -.04])) * (1 + .055 * lines)[:, :, None], 0, 1), lipm[:, :, None])
+comma = (front * np.exp(-((np.abs(X_) - .197) / .016) ** 2) * sm(-.085, -.05, dl) * sm(.085, .05, dl) * (1 - lipm))[:, :, None]; col = lerp(col, soft(col, 9), .72 * comma); nrm = lerp(nrm, soft(nrm, 7), .6 * comma)
 under = sm(-.41, -.50, Z) * sm(-.80, -.56, Z); col = col * (1 - under[:, :, None] * np.array([.20, .25, .27])); col = col * (1 - (sm(.13, .31, np.abs(where[:, :, 0])) * sm(-.44, -.54, Z))[:, :, None] * np.array([.26, .32, .34]))      # soft shade below the chin
 print('LIP', red, 'LID', lid); rows = int(TEX * .047)
 t = np.linspace(0, 1, rows)[:, None, None]; col[:rows] = lerp(red, red * np.array([1.05, .92, .92]), sm(.1, .9, t)) * (1 + .02 * np.random.default_rng(3).standard_normal((1, TEX, 1))); nrm[:rows] = (.5, .5, 1.)
@@ -106,7 +115,10 @@ for s in (1, -1):
     D = np.where((up if s > 0 else ~up)[:, None], D, np.maximum(D, via)); g = 1 / (D ** 2 + .4) ** 1.7; num += g @ (R - c0); W += g.sum(1); bd = np.minimum(bd, D.min(1))
 H, A = (14, -52), math.radians(32); cs, sn = math.cos(A), math.sin(A); ry, rz = C[:, 1] - H[0], C[:, 2] - H[1]; jw = sm(70, 40, C0[:, 1]) * sm(-60, -20, C0[:, 2]) * (1 - sm(5, -14, C0[:, 1])); F = C.copy(); F[:, 1] += (H[0] + ry * cs - rz * sn - C[:, 1]) * jw; F[:, 2] += (H[1] + rz * cs + ry * sn - C[:, 2]) * jw
 k = sm(0, np.where(up, 46, 40), bd)[:, None]; O = (C + num / W[:, None]) * (1 - k) + F * k; O = C + calm(O - C, .6 * sm(2.5, 12, bd), 16)
-roll = np.where(up, 1, 0) * sm(13, 4, bd) * sm(0, 3, bd) * sm(xc, xc * .6, np.abs(C0[:, 0])); O[:, 1] -= 1.5 * roll; O[:, 2] += 3.2 * roll; O = calm(O, .45 * sm(1, 6, bd) * sm(46, 30, bd), 3)        # the red of the upper lip turns outwards
+# the red of the upper lip turns outwards, as a lip does when a mouth is wide open: from its edge it swells towards you in a round, and the skin above it makes room. Without this it folded under and skin met teeth
+an_u = np.arccos(np.clip(C0[:, 0] / xc, -1, 1)); qu = np.sin(an_u) ** 1.5; Ru = ring(an_u) + np.stack([0 * qu, -3.5 * qu, 3.5 * qu], 1); ru = np.stack([Ru[:, 0] / 36 * .7, (Ru[:, 1] - 40) / 37], 1); ru /= np.maximum(1e-6, np.linalg.norm(ru, axis=1))[:, None]
+TH, RL = math.radians(38), 7.4; th = TH + bd / RL; fo, fz = RL * (math.cos(TH) - np.cos(th)), RL * (np.sin(th) - math.sin(TH)) + 2.2 * sm(0, 4, bd); mid_ = np.where(up, 1, 0) * sm(xc, xc * .62, np.abs(C0[:, 0])); wl = mid_ * sm(13.5, 7.5, bd)
+O[:, :2] += ru * (3.2 * mid_ * sm(26, 9, bd))[:, None]; O = lerp(O, np.concatenate([Ru[:, :2] + ru * fo[:, None], (Ru[:, 2] + fz)[:, None]], 1), wl[:, None]); O = calm(O, .45 * sm(1, 6, bd) * sm(46, 30, bd), 4)
 # the lips get an inside: three rows from the cut inwards, behind the lining of the cheek, so no corner stays open
 own = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); raw = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); _, inv, n = np.unique(own, axis=0, return_inverse=True, return_counts=True); rim = set(rim.tolist()); edge = [tuple(e) for e, c in zip(raw, n[inv.ravel()]) if c == 1 and e[0] in rim and e[1] in rim]
 nxt = {}
@@ -120,7 +132,7 @@ loops.sort(key=len); print('LOOPS', [(len(l), C0[l[0]].round(1).tolist(), C0[l[-
 at = sorted({i for e in edge for i in e}); print('RIM points', len(at), 'edges', len(edge), 'line', ys, zs(0), zs(xc)); an_ = np.arccos(np.clip(C0[at, 0] / xc, -1, 1)) * np.where(up[at], 1, -1); place_ = {v: i for i, v in enumerate(at)}; go = np.array([place_[v] for v in loops[-1][:-1]])
 for side_ in (1, -1):                                                     # along each lip the points keep their order and an even distance, or a sliver turns over
     w_ = np.where(np.sign(an_[go]) == side_)[0]; cutat = np.where(np.diff(w_) > 1)[0]; w_ = np.roll(w_, -(cutat[0] + 1)) if len(cutat) else w_; ids = go[w_]; v = np.sort(an_[ids]); v = .6 * v + .4 * np.linspace(v[0], v[-1], len(v)); an_[ids] = v if an_[ids[-1]] > an_[ids[0]] else v[::-1]
-q = np.where(up[at], np.sin(np.abs(an_)) ** 1.5, 0); line = ring(an_); O[at] = line + np.stack([0 * q, -3.5 * q, 3.5 * q], 1); still = np.ones(len(O)); still[at] = 0; O = calm(O, .7 * still * sm(7, 3, bd), 10); C = calm(C, .5 * still * sm(2.5, .8, bd), 3)      # an even edge, and even skin next to it
+q = np.where(up[at], np.sin(np.abs(an_)) ** 1.5, 0); line = ring(an_); O[at] = line + np.stack([0 * q, -3.5 * q, 3.5 * q], 1); still = np.ones(len(O)); still[at] = 0; O = calm(O, .7 * still * sm(7, 3, bd) * (1 - .7 * mid_), 10); C = calm(C, .5 * still * sm(2.5, .8, bd), 3)      # an even edge, and even skin next to it
 base = len(C); num_ = {v: i for i, v in enumerate(at)}; P0 = O[at]; rad = np.stack([line[:, 0] / 36, (line[:, 1] - 40) / 37, 0 * P0[:, 0]], 1); rad /= np.linalg.norm(rad, axis=1)[:, None]; sgn = np.where(up[at], 1, -1) * sm(xc, xc * .7, np.abs(C[at, 0]))
 pc, po = [C], [O]
 for out_, deep, inn in ((-.3, .6, .8), (.3, 1.3, 2.4), (1.5, 1.7, 6)): po.append(line + rad * out_ + np.array([0, 0, -deep])); pc.append(C[at] + np.stack([0 * sgn, .25 * sgn * inn, 0 * sgn - inn], 1))
