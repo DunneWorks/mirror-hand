@@ -286,7 +286,7 @@ function setJaw(on) {
   gPos.array.set(gum0.pos); if (on) gumGeo.computeVertexNormals(); else gNor.array.set(bent.straight.nor); gNor.needsUpdate = gPos.needsUpdate = true;
   for (let i = 0; i < gInfo.length; i++) gInfo[i].d = gumAt(gInfo[i].side, gInfo[i].s) - gum0.pos[i * 3 + 1];
   GAPS.splice(0, GAPS.length, ...gapsOf(on ? window.JAW_CROOKED.teeth : teeth)); }
-function paintGum() { for (const g of gums) paintOne(g.gPos, g.gCol, g.gNor, g.gum0, g.gInfo, g.up); }
+function paintGum() { if (!trying) for (const g of gums) paintOne(g.gPos, g.gCol, g.gNor, g.gum0, g.gInfo, g.up); }
 function paintOne(gPos, gCol, gNor, gum0, gInfo, up) {
   const pos = gPos.array, col = gCol.array, nor = gNor.array, cs = gCol.itemSize; pos.set(gum0.pos); col.set(gum0.col);
   const zones = sore.concat(red, nicked).filter(z => z.k > 0 && z.pl.side >> 1 === up);
@@ -467,11 +467,13 @@ const FORMS = { '': [1.22, .9, .42], wedge: [.86, 1.22, .46], ledge: [2.15, .78,
 // every piece is grown on the spot where it lies (plaque.js): it follows the tooth, fills the gap, ends at the gum and thins out at its edge
 const plaque = makePlaque(T, { onSurface, depthAt, gumAt, topAt }); [dye, dyeDeep, dyeHot].forEach(plaque.crust); plaque.soft(stainMat);
 const size = (c, k) => c.mesh.scale.setScalar(k), grownAs = (c, f) => ({ side: c.pl.side, s: c.s, y: c.y, r: c.r * f, form: c.form, layers: c.layers, home: c.home, quat: c.quat });
+let trying = false;   // while the game looks for a fair mouth it only needs to know where the pieces sit. The pieces themselves are made once it has chosen
 function grow(c, f) { if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.mesh.geometry = plaque.shape(grownAs(c, f || 1)); }
 function film(c, f) { if (c.stain.geometry !== lumpGeo) c.stain.geometry.dispose(); c.stain.geometry = plaque.film(grownAs(c, f)); c.filmAt = f; }   // made only once a piece has come off
-function unlay() { for (const c of chips) for (const m of [c.mesh, c.stain]) { m.removeFromParent(); if (m.geometry !== lumpGeo) m.geometry.dispose(); } }
+function unlay() { for (const c of chips) if (c.mesh) for (const m of [c.mesh, c.stain]) { m.removeFromParent(); if (m.geometry !== lumpGeo) m.geometry.dispose(); } }
 const wide = c => Math.max(1, FORMS[c.form === 'ledge' && c.layers < 2 ? 'thin' : c.form || ''][0] / 1.22), matOf = c => c.layers > 1 ? dyeDeep : dye;
 function putChip(pl, s, y, rr, deep, form) {
+  if (trying) return void chips.push({ pl, s, y, r: rr, state: deep ? 0 : 1 });
   const m = add(lumpGeo, form === 'ledge' ? dyeDeep : dye, jaws[pl.up]), quat = facing(pl.side, s, y, new T.Quaternion()), turn = new T.Quaternion().setFromAxisAngle(V(0, 0, 1), (s * 7.3 + y * 3.1) % 6.28); quat.multiply(turn);  // every piece lies flat on its tooth, turned its own way
   m.castShadow = false; m.quaternion.copy(quat); m.visible = !deep; const home = onSurface(pl.side, s, y, .05); m.position.copy(home);
   const st = add(lumpGeo, stainMat, jaws[pl.up]); st.castShadow = false; st.quaternion.copy(quat); st.visible = false; st.position.copy(home);
@@ -493,9 +495,10 @@ function fairMouth(p) { const u = USUAL[p], z = spread(), n = chips.length, hid 
 function layChips(patient, visit) {
   const l = luckOf(patient); drill = DRILLS[patient] || null; task = drill ? drill.steps[Math.min(2, skillOf(patient).lv)] : null;
   if (drill || visit > 1 || !(lucks[patient] < 0)) return layMouth(patient, visit, l);
-  { layMouth(patient, 1, 0); USUAL[patient] = { n: chips.length, hid: chips.filter(c => c.state === 0).length, z: spread()[weak] }; }
-  for (let k = 0; k < 24; k++) { layMouth(patient, 1, l + k); if (fairMouth(patient)) { lucks[patient] = l + k; return keepLuck(); } }
-  lucks[patient] = 0; keepLuck(); layMouth(patient, 1, 0);
+  let luck = 0; trying = true; try { { layMouth(patient, 1, 0); USUAL[patient] = { n: chips.length, hid: chips.filter(c => c.state === 0).length, z: spread()[weak] }; }
+  for (let k = 0; k < 24; k++) { layMouth(patient, 1, l + k); if (fairMouth(patient)) { luck = l + k; break; } }
+  } finally { trying = false; }
+  lucks[patient] = luck; keepLuck(); layMouth(patient, 1, luck);
 }
 function layMouth(patient, visit, luck) {
   unlay(); crumbs.concat(washed).forEach(k => k.mesh.removeFromParent()); setJaw(has('crowd'));
@@ -558,7 +561,7 @@ const redHere = pl => red.some(z => z.pl === pl && z.c.state === 0);   // is the
 // ---- cameras: yours, and the one that draws what the mirror shows
 const cam = new T.PerspectiveCamera(20, 1, 5, 4000), vcam = new T.PerspectiveCamera(10, 1, 5, 2000);
 const cur = { pos: V(), tgt: V() }, from = { pos: V(), tgt: V() }, goal = { pos: V(), tgt: V(), M: V(), N: V(0, 0, 1), yaw: 0, upp: .05 }, tmp3 = V();
-let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = LEAN0, introFar = 1, introUp = -.1;  // spin and lean: how you have turned the whole-mouth view
+let tk = 1, sc = 0, upp = .05, spin = 0, spinV = 0, lean = LEAN0, introFar = 1, introUp = -.1, introPx = 260, homeGlass = false;  // spin and lean: how you have turned the whole-mouth view
 // ---- how things move. Nothing starts or stops with a jolt, and nothing blinks on or off: the camera swings in a low arc, a tool comes into the hand from where
 // the hand is, the model turns once like a turntable when you go to the next patient. Somebody who asked their phone for less motion gets none of the turning.
 const CALMER = matchMedia('(prefers-reduced-motion: reduce)'), smooth5 = t => t * t * t * (t * (6 * t - 15) + 10);
@@ -580,7 +583,13 @@ function carry(inner) { if (inChair) { const k = smooth5(inHand); if (k < 1) too
 function showHeld(inner) { for (const n in shapes) shapes[n].visible = n === held + (inner ? 1 : 0); }
 let tkFor = .85, inHand = 0, handYaw = 0, handIn = false, trayT = 9, spinAt = 0, scV = 0, swayS = 0, swayY = 0, lastS = 0, lastY = 0;
 const ease = t => t * t * (3 - 2 * t), TAN = Math.tan(cam.fov * Math.PI / 360);
+// ---- where a visit begins: you sit on your stool and hold up the mirror, and in the glass are the teeth of whoever is next. From there on you only ever turn your head: to the
+// chart on the screen beside you, then down to the same patient. Nothing is swapped for something else on the way.
+const HOME = { eye: V(70, 330, 330), look: V(.02, -.05, -1).normalize(), place: 0, span: 27, up: -1, over: 0, face: new T.Matrix4(), goal: { pos: V(), tgt: V(), M: V(), N: V() } }, atHome = () => intro && inChair;
 function overPose(out) {  // the whole mouth; drag to turn it
+  if (atHome()) { const e = HOME.look, upD = UP.clone().addScaledVector(e, -e.y).normalize(), h = stage.clientHeight || 700, d = R * h / (Math.max(110, introPx) * TAN);
+    rigHome.copy(HOME.eye).addScaledVector(e, d); out.pos.copy(HOME.eye); out.tgt.copy(rigHome).addScaledVector(upD, introUp * 2 * d * TAN);
+    const pl = PLACES[HOME.place]; poseFor(pl, pl.mid, HOME.goal); return; }
   if (inChair) { const turn = Math.sin(spin) * .55, c = Math.cos(lean), e = V(Math.sin(turn) * c, Math.sin(lean), Math.cos(turn) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(92 / (2 * TAN * cam.aspect), 74 / TAN) * (ended ? introFar : 1);   // you can lean to both sides, but you cannot walk round the patient
     out.tgt.set(0, 32, 39).addScaledVector(upD, (ended ? introUp : -.02) * 2 * d * TAN); out.pos.copy(out.tgt).addScaledVector(e, d); return; }
   const c = Math.cos(lean), e = V(Math.sin(spin) * c, Math.sin(lean), Math.cos(spin) * c), upD = UP.clone().addScaledVector(e, -e.y).normalize(), d = Math.max(82 / (2 * TAN * cam.aspect), 56 / TAN) * (intro || ended ? introFar : 1.04);
@@ -605,39 +614,48 @@ function fit() { still = 0; const w = stage.clientWidth || 390, h = stage.client
 // 0: a smaller picture while something moves, no cast shadow (the soft shadow painted into the model stays), no gloss.
 // The surfaces keep their fine relief on every level, and as soon as nothing moves the picture is drawn once more at full sharpness: a low level must not look like a blurred game.
 const RATIO = [1.5, 1.75, 2]; let slim = 1, crisp = false, still = 0;   // slim: how much smaller still, on a phone for which level 0 is too much. crisp: the picture on the screen is the sharp one
-let Q = 2; try { localStorage.removeItem('mirrorhand.q'); const v = localStorage.getItem('mirrorhand.level'); if (v === '0' || v === '1') Q = +v; } catch (e) {}
+let Q = matchMedia('(pointer: coarse)').matches ? 1 : 2; try { localStorage.removeItem('mirrorhand.q'); const v = localStorage.getItem('mirrorhand.level'); if (v === '0' || v === '1') Q = +v; } catch (e) {}
 const sharpness = on => { const want = Math.min(window.devicePixelRatio || 1, on ? 2 : RATIO[Q] * slim); crisp = on; if (Math.abs(r.getPixelRatio() - want) > .01) { r.setPixelRatio(want); } };
 const GLOSS = [...new Set([enamel, gumMat, bodyMat, tongueMat, enamelUp, gumUp, bodyUp])].filter(m => m.isMeshPhysicalMaterial).map(m => ({ m, cc: m.clearcoat, sh: m.sheen, teeth: m === enamel || m === enamelUp }));
+let casts = true;
 function quality(q) { Q = q; still = 0; sharpness(false); fit();
   r.shadowMap.enabled = sun.castShadow = q > 0; const size = q === 2 ? 1024 : 512; if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  for (const g of GLOSS) { g.m.clearcoat = q === 2 || (q === 1 && g.teeth) ? g.cc : 0; g.m.sheen = q === 2 ? g.sh : 0; }
-  rt.setSize([512, 640, 768][q], [512, 640, 768][q]); scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
+  const cast = q > 0; for (const g of GLOSS) { const a = q === 2 || (q === 1 && g.teeth) ? g.cc : 0, b = q === 2 ? g.sh : 0; if (!a !== !g.m.clearcoat || !b !== !g.m.sheen) g.m.needsUpdate = true; g.m.clearcoat = a; g.m.sheen = b; }
+  rt.setSize([512, 640, 768][q], [512, 640, 768][q]); if (cast !== casts) { casts = cast; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } }
 new ResizeObserver(fit).observe(stage); fit();
 const tmp = V(), tmp2 = V();
 // Is anything on this picture different from the last one? While you lean in and only look, nothing is, so the phone draws one sharp picture and then rests.
 let seenAs = '';
 function looksLike() { let n = 0; for (const c of chips) n = (n * 31 + c.state * 7 + c.layers * 3 + (c.hooked ? 1 : 0) + (c.pop < 1 ? Math.round(c.pop * 999) : 0) + (c.shake > 0 ? Math.round(c.shake * 999) : 0)) % 1000000007;
   const a = tool.position, b = cam.position, c = cam.quaternion; return [b.x, b.y, b.z, c.x, c.y, c.z, c.w, a.x, a.y, a.z, tool.rotation.x, tool.rotation.y, tool.rotation.z, rig.rotation.y, rig.position.x, rig.position.z, rig.scale.x, fog, upShow].map(v => Math.round(v * 1000)).join() + kind + tool.visible + n + '/' + crumbs.length + '/' + gCol.version + '/' + Q; }
-const busy = () => view === 'desk' ? tk < 1 : view !== 'place' || intro || ended || tk < 1 || trayT < 3 || swap > 0 || inHand < 1 || toolT < 1 || glassIn > 0 && glassIn < 1 || flying.length || washed.length || glints.length || ringLife > 0 || rains || pid !== null && kind === 'spray' || nicked.some(z => z.bead && (z.wash || z.grow < 1));
+const busy = () => view === 'desk' ? tk < 1 : view !== 'place' || intro || ended || tk < 1 || trayT < 3 || swap > 0 || (free ? inHand > 0 : inHand < 1) || toolT < 1 || glassIn > 0 && glassIn < 1 || flying.length || washed.length || glints.length || ringLife > 0 || rains || pid !== null && kind === 'spray' || nicked.some(z => z.bead && (z.wash || z.grow < 1));
 function show() {   // true if something was drawn
   if (busy()) still = 0; else { const now = looksLike(); still = now === seenAs ? still + 1 : 0; seenAs = now; }
   if (still > 12) return false;
-  const on = still === 12; if (on !== crisp) sharpness(on);   // once nothing moves, one sharp picture is drawn and stays
+  const on = still === 12 || atHome(); if (on !== crisp) sharpness(on);   // once nothing moves, one sharp picture is drawn and stays
   draw(); return true;
 }
+let glassKey = ''; const twirling = () => atHome() && Math.abs(spin - spinAt) > .5;
+function homePicture() { const key = [patient, visit, Q, rt.width, tongueIn ? Math.round(tongueIn.position.length() * 4) : 0, ...cheekOut.map(v => Math.round(v * 16)), ...chips.map(c => c.state + (c.pop < 1 ? 'p' : ''))].join(); if (key === glassKey || Math.cos(spin) > 0 && Math.abs(spin - spinAt) > 1.6) return false; glassKey = key; return true; }
+function seeInGlass() {
+    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.shadowMap.needsUpdate = atHome() || !sun.shadow.map; r.setRenderTarget(rt); if (ROOM) { ROOM.fit(rt.width, rt.height, vcam, true); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); } r.render(scene, vcam); room.visible = r.autoClear = true;
+    r.setRenderTarget(null); rig.visible = true; floor.visible = !ROOM; r.setClearColor(GROUND); ring.visible = false;
+}
 function draw() {
-  if (rig.visible) {
+  if (rig.visible && homeGlass) {   // what the mirror shows here is set by hand, as its angle would be: turned until the teeth fill the glass
+    const g = HOME.goal; if (atHome() && homePicture()) { vcam.position.copy(g.pos); vcam.lookAt(tmp.copy(g.tgt).addScaledVector(UP, HOME.over)); vcam.fov = 2 * Math.atan(HOME.span * 1.14 / 2 / g.pos.distanceTo(g.tgt)) * 180 / Math.PI; vcam.updateProjectionMatrix(); vcam.updateMatrixWorld(); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert(); seeInGlass(); r.shadowMap.needsUpdate = false; }
+    const k = .97 / 1.14 / R, slide = .1 * Math.sin(spin); glassMat.uniforms.vp.value.copy(HOME.face).invert().premultiply(MX.set(-HOME.up * k, 0, 0, slide, 0, HOME.up * k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1));   // tilt the mirror and the teeth slide along in it
+  } else if (rig.visible) { glassKey = '';
     N.set(0, 0, 1).applyQuaternion(disc.quaternion).applyAxisAngle(UP, rig.rotation.y); M.copy(rig.position); glassPlane.set(N, -N.dot(M) - .3);
     vcam.position.copy(cam.position).addScaledVector(N, -2 * tmp.copy(cam.position).sub(M).dot(N)); vcam.lookAt(M); vcam.fov = 2 * Math.asin(Math.min(.99, R * rig.scale.x / vcam.position.distanceTo(M))) * 180 / Math.PI * 1.03; vcam.updateProjectionMatrix();
     vcam.updateMatrixWorld(); vcam.matrixWorldInverse.copy(vcam.matrixWorld).invert();
     // the camera behind the mirror must not see what lies between it and the glass, so its picture starts exactly at the glass (Lengyel's oblique near plane)
     glassPlane.applyMatrix4(vcam.matrixWorldInverse); cut.set(glassPlane.normal.x, glassPlane.normal.y, glassPlane.normal.z, glassPlane.constant); { const e = vcam.projectionMatrix.elements; cutQ.set((Math.sign(cut.x) + e[8]) / e[0], (Math.sign(cut.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cut.multiplyScalar(2 / cut.dot(cutQ)); e[2] = cut.x; e[6] = cut.y; e[10] = cut.z + 1; e[14] = cut.w; }
     glassMat.uniforms.vp.value.multiplyMatrices(vcam.projectionMatrix, vcam.matrixWorldInverse);
-    glassMat.uniforms.fog.value = fog; rig.visible = false; floor.visible = false; ring.quaternion.copy(vcam.quaternion); r.setClearColor(GLASS); r.shadowMap.needsUpdate = !sun.shadow.map; r.setRenderTarget(rt); if (ROOM) { ROOM.fit(rt.width, rt.height, vcam, true); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); } r.render(scene, vcam); room.visible = r.autoClear = true;
-    r.setRenderTarget(null); rig.visible = true; floor.visible = !ROOM; r.setClearColor(GROUND); ring.visible = false;
+    seeInGlass();
   } else ring.quaternion.copy(cam.quaternion);
   // while you look at the whole mouth, the patient sits behind the table: first the wall, then the patient, and the table and the teeth over them
-  if (ROOM) { ROOM.fit(stage.clientWidth, stage.clientHeight, cam); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); r.shadowMap.needsUpdate = true; r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
+  if (ROOM) { ROOM.fit(stage.clientWidth, stage.clientHeight, cam); r.clear(); room.visible = r.autoClear = false; r.render(ROOM.scene, ROOM.eye); r.shadowMap.needsUpdate = !atHome(); r.render(scene, cam); room.visible = r.autoClear = true; } else { r.shadowMap.needsUpdate = true; r.render(scene, cam); }
   ring.visible = true;
 }
 
@@ -815,7 +833,7 @@ function hud() {
   if (guided && !drill && mayGo() && PLACES.every(cleanAt)) { clearTimeout(outTimer); outTimer = setTimeout(() => { if (guided && mayGo() && pid === null && PLACES.every(cleanAt)) leave(); }, 1700); }   // all clean: the view goes back by itself, so you see the whole of it and the way to finish
   { const show = !drill && !!caseOf(patient).chart && view === 'over' && !ended && !intro && !asking; $('toDesk').hidden = !show; $('toDesk').classList.toggle('alone', !seen.size); $('toChair').hidden = view !== 'desk' || ended || intro; say('toChair', seen.size ? 'Back to the chair' : 'Go to the chair'); }
   $('tools').hidden = view !== 'place' || ended; $('finish').hidden = !!drill || intro || view !== 'over' || ended || !seen.size; $('marks').hidden = intro || view !== 'over' || (ended && !asking);
-  for (const b of document.querySelectorAll('#tools [data-tool]')) { b.setAttribute('aria-pressed', String(!swap && b.dataset.tool === kind)); b.classList.toggle('taking', swap > 0 && b.dataset.tool === swapTo); if (b.dataset.tool === 'probe') { const ok = !!place && place.checked && here().some(c => c.deep); b.classList.toggle('ok', ok); b.setAttribute('aria-label', ok ? 'Probe, found what was hiding here' : 'Probe'); } }
+  for (const b of document.querySelectorAll('#tools [data-tool]')) { b.setAttribute('aria-pressed', String(!swap && !free && b.dataset.tool === kind)); b.classList.toggle('taking', swap > 0 && b.dataset.tool === swapTo); if (b.dataset.tool === 'probe') { const ok = !!place && place.checked && here().some(c => c.deep); b.classList.toggle('ok', ok); b.setAttribute('aria-label', ok ? 'Probe, found what was hiding here' : 'Probe'); } }
   marks.forEach(b => { const all = b.all, pl = all[0], sum = all.reduce((n, q) => n + todo(q), 0), k = sum, cr = crumbs.some(q => all.includes(q.pl)), hot = all.some(redHere), was = !hot && !(guided && !drill && all.some(felt)); b.hidden = !!task && !task.at.some(i => all.includes(PLACES[i])); b.className = 'mark' + (k || cr ? ' work' : was ? ' clear' : '');  // a tick needs it all: gum checked from end to end, nothing left that you know of, and rinsed
     b.innerHTML = k ? String(k) : cr ? '<svg viewBox="0 0 24 24"><path d="M12 4c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0C7 10.5 9 8 12 4z"/></svg>' : was ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '?';
     b.setAttribute('aria-label', (all.length > 1 ? pl.name.replace(', outside', '') : pl.name) + (k ? ', ' + k + ' to do' : cr ? ', needs a rinse' : was ? ', checked and clean' : hot ? ', red gum to check' : ', still to check')); });
@@ -827,10 +845,16 @@ function hud() {
 // Changing tools takes a moment, as it does at the chair: you put one down and pick the next one up. For that moment your hand is empty and the booked
 // time runs on. So which tool you take, and when, is a call you make: scale a whole group of teeth and then rinse, or change for every lump and lose time.
 let swap = 0, swapTo = '', swaps = 0, past = 0, flickOk = true, crossed = false, slid = false, outTimer = 0;   // slid: this swipe has already gone on to the next teeth, so letting go does not also throw the tool over them
-function takeTool(k) { if (view !== 'place' || ended) return; if (swap ? k === swapTo : k === kind) return; unhook(); hissOff(); press = 0;
+// The tool in your hand can be put down: tap it again. With an empty hand a drag only moves you, as if you took hold of the picture: along the row, and up or down to the other side.
+let free = false;
+function putDown() { free = true; unhook(); hissOff(); press = 0; tone(420, 300, .07, .06); toast('Empty hand. Drag to look around.', 1900); hud(); }
+function glide(dx, dy) { if (slid || crossed) return; const k = upp * 1.5, mid2 = (place.lo + place.hi) / 2, half = Math.max(0, (place.hi - place.lo) / 2 - 9) * .3, from2 = clamp(tip.s, mid2 - half, mid2 + half), to = from2 - dx * k, s = clamp(to, mid2 - half, mid2 + half), beyond = (to - s) / k; tip.s = s;
+  if (!beyond || beyond * edge < 0) edge = 0; edge += beyond; past = Math.abs(dy) > Math.abs(dx) ? past + dy : past * .8;
+  if (Math.abs(edge) > 44 && mayGo()) { const dir = Math.sign(edge); edge = 0; slid = true; goAlong(dir); } else if (Math.abs(past) > 64 && mayGo()) { past = 0; goOver(tip.s); } }
+function takeTool(k) { if (view !== 'place' || ended) return; if (!swap && k === kind) { if (!free) return putDown(); free = false; tone(430, 520, .05, .05); return hud(); } if (free) { free = false; inHand = 0; } if (swap && k === swapTo) return; unhook(); hissOff(); press = 0;
   if (swap && k === kind) { swaps--; tone(430, 520, .05, .05); if (held === kind) { swap = 0; swapTo = ''; } else { swapTo = k; swap = HALF * (1 + inHand); } return hud(); }   // if you had not let go of it yet, it just comes back; otherwise the hand goes and gets it
   swapTo = k; swap = TUNE.swap; swaps++; tone(420, 300, .07, .06); hud(); }
-function setTool(k) { swap = 0; swapTo = ''; unhook(); hissOff(); press = 0; miss = 0; wrongUntil = 0; kind = held = k; for (const name in shapes) shapes[name].visible = !!place && name === kind + (place.hook ? 1 : 0); hud(); }
+function setTool(k) { free = false; swap = 0; swapTo = ''; unhook(); hissOff(); press = 0; miss = 0; wrongUntil = 0; kind = held = k; for (const name in shapes) shapes[name].visible = !!place && name === kind + (place.hook ? 1 : 0); hud(); }
 function unhook() { const c = chips.find(c => c.hooked); if (c) { c.hooked = false; c.mesh.material = matOf(c); c.mesh.position.copy(c.home); } }
 function swing(time) { from.pos.copy(cur.pos); from.tgt.copy(cur.tgt); tk = 0; tkFor = time || .85; }
 // A second test with a newcomer showed the one thing she could not work out: she saw tartar on the next tooth, moved the tool towards it, and it stopped
@@ -845,7 +869,7 @@ function enter(pl, dir, at) {
   if (at !== undefined) { tip.s = clamp(at, pl.lo, pl.hi); tip.y = topAt(pl.side, tip.s) - 1; sc = clamp(tip.s, pl.lo + 9, pl.hi - 9); }   // over the teeth: you arrive at the same teeth, just under their biting edge
   if (pl.mir && STOOL) rigSize = pl.up ? 1.12 : 1.08; else if (pl.mir) { rigSize = pl.span / 28.6; discTo.setFromUnitVectors(V(0, 0, 1), V(0, pl.tilt, Math.sqrt(1 - pl.tilt * pl.tilt))); }
   if ((dir || at !== undefined) && inHand > .5 && !CALMER.matches) { toolT = 0; graspPl = null; toolFrom.copy(tool.position); toolWas = Object.keys(shapes).find(k => shapes[k].visible) || ''; } else toolT = 1;
-  depthNow = null; tool.visible = true; poseFor(pl, sc, goal); upp = goal.upp; swing(); setTool(kind);   // the game never hands you a tool: you hold what you last held
+  depthNow = null; tool.visible = true; poseFor(pl, sc, goal); upp = goal.upp; swing(); { const was = free; setTool(kind); free = was; if (free) { inHand = 0; hud(); } }   // the game never hands you a tool: you hold what you last held
   if (sw > 0) { swap = Math.max(sw, HALF * (1 + inHand)); swapTo = st; held = had; hud(); }
 }
 // ---- the computer. Nobody starts on a mouth they know nothing about: first you turn to the screen and look at the patient's tooth chart. It shows who this is, what was
@@ -864,7 +888,7 @@ const DESK = (() => {
     return { hull: half(pts).concat(half(pts.slice().reverse())), s: t.s, kind: t.kind }; })); }
   const wrap = (text, w) => { const out = []; let line = ''; for (const word of text.split(' ')) { const next = line ? line + ' ' + word : word; if (line && x.measureText(next).width > w) { out.push(line); line = word; } else line = next; } if (line) out.push(line); return out; };
   const INK = '#12302f', SOFT = '#4d6462', DYE = '#6536d6', FEEL2 = '#b8336a', font = (w, s) => { x.font = w + ' ' + s + 'px "Helvetica Neue", Helvetica, Roboto, Arial, sans-serif'; };
-  function paint(d) { const px = Math.min(3, Math.max(2, window.devicePixelRatio || 1)), low = (stage.clientHeight || 700) < 720, pad = 18; c.width = Math.round(W * px); c.height = Math.round(H * px); tex.dispose(); x.setTransform(px, 0, 0, px, 0, 0); x.fillStyle = '#fbfdfc'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
+  function paint(d) { const px = Math.min(2.5, Math.max(2, window.devicePixelRatio || 1)), low = (stage.clientHeight || 700) < 720, pad = 18; c.width = Math.round(W * px); c.height = Math.round(H * px); tex.dispose(); x.setTransform(px, 0, 0, px, 0, 0); x.fillStyle = '#fbfdfc'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
     x.fillStyle = INK; x.textAlign = 'left'; font(600, 22); x.fillText(d.name, pad, 36); x.textAlign = 'right'; x.fillStyle = SOFT; font(500, 15); x.fillText(d.right, W - pad, 35); x.textAlign = 'left'; x.fillText(d.sub, pad, 57); x.fillStyle = 'rgba(18,48,47,.16)'; x.fillRect(pad, 69, W - 2 * pad, 1);
     // The teeth as every practice draws them: the upper row above, the lower row below, the patient's right on your left, and each tooth under its number (the first digit is the
     // quarter of the mouth, the second counts from the middle). The cheek side is on the outside of each row, the tongue side towards the line between them.
@@ -881,7 +905,7 @@ const DESK = (() => {
     let lx = pad; { const key = [d.marks.some(Boolean) ? [d.old, 0] : null, d.feel.length ? ['Feels sore', 1] : null].filter(Boolean); font(500, 13); for (const [text, kind2] of key) { const y = base + 56; x.lineWidth = kind2 ? 2.6 : 5; x.strokeStyle = kind2 ? FEEL2 : DYE; if (kind2) x.setLineDash([1, 5.5]); x.beginPath(); x.moveTo(lx + 2, y); x.lineTo(lx + 18, y); x.stroke(); x.setLineDash([]); x.fillStyle = INK; x.textAlign = 'left'; x.fillText(text, lx + 26, y + 4.5); lx += x.measureText(text).width + 46; } }
     // what is written down
     let y = base + (lx > pad ? 88 : 66); x.textAlign = 'left'; for (const [head, text] of d.notes) { font(500, 13.5); x.fillStyle = SOFT; x.fillText(head, pad, y); y += low ? 17 : 19; font(600, low ? 15 : 16); x.fillStyle = INK; for (const line of wrap(text, W - 2 * pad)) { x.fillText(line, pad, y); y += low ? 18 : 20; } y += low ? 5 : 10; } tex.needsUpdate = true; still = 0; return y; }
-  return { g, get eye() { return eye; }, get at() { return at; },
+  return { g, ready() { r.initTexture(tex); }, get eye() { return eye; }, get at() { return at; },
     open(d) { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, room = h - 168; W = Math.round(Math.min(w - 34, 420)); H = Math.round(Math.min(room, 640)); const need = paint(d); if (need + 8 < H) { H = Math.round(need + 8); } K = 250 / W; paint(d); far = h * K / (2 * TAN);
       shell.geometry.dispose(); rim.geometry.dispose(); shell.geometry = plate((W + 20) * K, (H + 20) * K, 12 * K, 9); rim.geometry = plate((W + 8) * K, (H + 8) * K, 6 * K, 0); shell.position.z = -10.6; rim.position.z = .25; glass.position.z = .5; glass.scale.set(W * K, H * K, 1); arm.position.set(0, H * K / 2 + 190, -14);
       eye.set(70, 330, 330); at.copy(eye).addScaledVector(look, far); g.position.copy(at).addScaledVector(UP, (h / 2 - 62 - Math.max(0, (room - 20 - H) / 2) - H / 2) * K); g.lookAt(tmp.copy(g.position).sub(look)); g.visible = true; },
@@ -894,7 +918,9 @@ function chartOf() { const c = caseOf(patient), was = hist[visit - 2], marks = A
   return { name: c.who, right: visit > 1 ? 'Visit ' + visit : 'First visit', sub: c.age + ' years old', old: visit < 2 ? 'Tartar found' : 'Tartar last time', marks, feel, notes }; }
 // The jaw on the tray is for the start screen. Once somebody is called in they lie in the chair, and everything that lay on the tray is out of the way.
 function lieDown(on) { if (!STOOL || on === inChair) return; inChair = on; lying.matrix.copy(on ? LIE : STAND); lying.updateMatrixWorld(true); jaws[1].visible = on; for (const o of chairSet) o.visible = on; made.base.visible = made.tray.visible = soft.visible = !on; for (const o of TABLE) o.visible = !on; sun.color.setHex(on ? 0xfff6ea : 0xfff3e0); sun.intensity = on ? 1.62 : 1.85; sky.intensity = on ? .3 : .16; sky.groundColor.setHex(on ? 0xd9a8a0 : 0x8fa39d); gumMat.color.setHex(on ? 0xd67c80 : 0xcb666d); dye.color.setHex(on ? 0xb8814b : 0xd6a26c); dyeDeep.color.setHex(on ? 0xa56c3c : 0xbf8550); still = 0; }
-function toDesk(time) { unhook(); hissOff(); lessonOver0(); $('toast').classList.remove('on'); const d = chartOf(); DESK.open(d); view = 'desk'; place = null; toolT = 1; swing(time || 1.15); say('deskSays', d.name + ', ' + d.sub + '. ' + d.notes.map(n => n.join(': ')).concat(formLines()).join(' ')); hud(); deaf(500); }
+let deskReady = '', homeRest = 0; const deskKey = () => [patient, visit, has('mask'), stage.clientWidth, stage.clientHeight, lastTold, [...quiet].length, hist.length].join();
+function prepareDesk() { const was = DESK.g.visible; DESK.open(chartOf()); DESK.ready(); DESK.g.visible = was; deskReady = deskKey(); }
+function toDesk(time) { unhook(); hissOff(); lessonOver0(); $('toast').classList.remove('on'); const d = chartOf(); if (seen.size || deskReady !== deskKey()) DESK.open(d); DESK.g.visible = true; deskReady = ''; view = 'desk'; place = null; toolT = 1; swing(time || 1.15); say('deskSays', d.name + ', ' + d.sub + '. ' + d.notes.map(n => n.join(': ')).concat(formLines()).join(' ')); hud(); deaf(500); }
 function toChair(pl) { if (view !== 'desk') return; tone(420, 640, .12, .05); trayT = 0; if (learning() && guided && !seen.size) enter(PLACES[0]); else if (pl) enter(pl); else leave(); swing(1.25); deaf(600); }
 const lessonOver0 = () => { if (seen.size) lessonOver(); };
 function leave() { unhook(); lessonOver(); $('toast').classList.remove('on'); view = 'over'; place = null; toolT = 1; swing(); hud(); }
@@ -902,7 +928,7 @@ function reset() {
   // further down, a place counts as checked when nothing is hiding in it (any more)
   layChips(patient, visit); fog = 0; lessonReset(); $('report').hidden = false; $('advice').hidden = true; $('file').hidden = true; asking = false; bye = false; $('bye').hidden = true; hist[visit - 1] = { arrived: chips.length, z: spread() };
   if (!intro) keep();  // the file is kept, so a patient can be picked up again at the start of the visit they are on. Not while you only look through the waiting room.
-  $('home').dataset.sure = ''; swaps = 0; picks = fits = 0; swap = 0; swapTo = '';
+  $('home').dataset.sure = ''; swaps = 0; picks = fits = 0; swap = 0; swapTo = ''; free = false;
   for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = drill ? drill.tool : 'scaler'; roundDone = false; $('round').hidden = true; view = 'over'; spin = 0; lean = inChair ? .92 : LEAN0; place = null; glassIn = inHand = 0; toolT = 1; rig.visible = false; tool.visible = false;
   $('done').hidden = true; $('clock').classList.remove('low'); say('clock', clockText(tLeft)); hud();
 }
@@ -923,7 +949,7 @@ function moveOn(dx, dy) { if (swap || crossed) return;   // an empty hand does n
   if (view !== 'place' || ended) return;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) * upp / .5)); for (let i = 0; i < n && !ended; i++) step(dx / n, dy / n);
 }
-function step(dx, dy) {
+function step(dx, dy) { if (free) return glide(dx, dy);
   // pushing on past the edge of these teeth for about a thumb's width slides the tool over to the next teeth on the same side of the jaw
   { const to = tip.s + dx * upp, beyond = to - clamp(to, place.lo, place.hi); if (!beyond || beyond * edge < 0) edge = 0; edge += beyond;
     if (Math.abs(edge) > (nextTo(place, Math.sign(edge)) ? TUNE.along : TUNE.along * 1.5) && !chips.some(c => c.hooked) && mayGo()) { const dir = Math.sign(edge); edge = 0; goAlong(dir); return; } }   // behind the last back tooth it goes round to the other side
@@ -1055,10 +1081,10 @@ const finger = $('finger'); let pid = null, lx = 0, ly = 0, sx = 0, sy = 0, stra
 // A quick flick takes you to the other side from wherever the tool is: away from you when you look from outside, towards you when you look into the mirror. It is read when the
 // finger leaves the glass. A swipe that did some work (pulled, rubbed, rinsed, found something or ran into a lump) is not a flick, however quick it was.
 let trail = [], worked = false; const mark = e => { const now = performance.now(); trail.push([now, e.clientX, e.clientY]); while (trail.length > 2 && now - trail[0][0] > 120) trail.shift(); };
-function flung() { if (worked || crossed || slid || !mayGo() || chips.some(c => c.hooked)) return false; const now = performance.now(), a = trail.find(q => now - q[0] < 120); if (!a) return false; const [dx, dy] = toTeeth(lx - a[1], ly - a[2]);
+function flung() { if (free || worked || crossed || slid || !mayGo() || chips.some(c => c.hooked)) return false; const now = performance.now(), a = trail.find(q => now - q[0] < 120); if (!a) return false; const [dx, dy] = toTeeth(lx - a[1], ly - a[2]);
   return dy > 42 && dy > 1.5 * Math.abs(dx) && toTeeth(lx - sx, ly - sy)[1] > (kind === 'scaler' ? 76 : 56); }
 const showFinger = e => { finger.hidden = false; finger.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)'; };
-addEventListener('pointerdown', e => { const arrow = e.target.closest('.go'); if (!arrow && e.target.closest('button, input, textarea, a') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; strayed = false; past = 0; flickOk = true; crossed = slid = false; worked = false; trail = []; mark(e); wake(); $('ghost').dataset.show = ''; if (arrow) return; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap) hissOn(); } e.preventDefault(); }, { passive: false });
+addEventListener('pointerdown', e => { const arrow = e.target.closest('.go'); if (!arrow && e.target.closest('button, input, textarea, a') || !$('ask').hidden) return; clockWaits = false; pid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; strayed = false; past = 0; flickOk = true; crossed = slid = false; worked = false; trail = []; mark(e); wake(); $('ghost').dataset.show = ''; if (arrow) return; if (view === 'place' && !ended) { showFinger(e); if (kind === 'spray' && !swap && !free) hissOn(); } e.preventDefault(); }, { passive: false });
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; mark(e); if (Math.hypot(lx - sx, ly - sy) > 14) strayed = true;   // a finger that went out and came back was a swipe, not a tap
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1 && view === 'over') { spin -= dx * .008; if (inChair) spin = clamp(spin, -1.3, 1.3); lean = clamp(lean + dy * .005, inChair ? .7 : .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
 const lift = e => { if (e.pointerId === pid) { if (e.type === 'pointerup' && view === 'place' && !ended && flung()) goOver(); pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; }
@@ -1122,12 +1148,12 @@ function showLeft(left) { unlay(); chips = []; sore = []; red = []; quiet = new 
 function seat(p) {   // put this patient in the chair, at the visit their file says
   const f = files[p]; patient = p; for (const k in care) care[k] = told[k] = 0;
   if (mid(p)) { visit = f.visit; last = f.last; lastTold = f.lastTold; hist = f.hist || []; Object.assign(care, f.care); Object.assign(told, f.told); } else { visit = 1; last = null; lastTold = null; hist = []; }
-  lieDown(false); reset(); if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
+  const held = glassIn; lieDown(STOOL); reset(); if (STOOL && intro) { glassIn = held; rig.visible = held > .01; } if (f && f.closed) showLeft(f.left || []); else if (isLive(p)) restore(kept[p]); swing();
 }
 function pick(p, push) { sel = (p - 1 + CASES.length) % CASES.length + 1; seat(sel); spinAt = Math.round(spin / (2 * Math.PI)) * 2 * Math.PI;
   // one turn of the turntable, and the tartar of the next mouth comes up along the row from the side you turn to
   const turn = push && !CALMER.matches; if (turn) { spinAt += push * 2 * Math.PI; ['whoName', 'whoSays', 'whoState'].forEach((id, i) => $(id).animate([{ opacity: 0, transform: 'translateX(' + push * 26 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 40 * i, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'backwards' })); }
-  for (const c of chips) { c.wave = true; c.pop = turn ? -2.2 - 1.6 * (push * c.s / 54 + 1) / 2 : 0; } startScreen(); }
+  for (const c of chips) { c.wave = true; c.pop = STOOL ? .999 : turn ? -2.2 - 1.6 * (push * c.s / 54 + 1) / 2 : 0; } startScreen(); }
 // who is next: a patient in the middle of their three visits comes first, then the first mouth that is not healthy yet
 function nextUp() { const ps = pool(); return ps.find(isLive) || ps.find(mid) || ps.find(p => record[p - 1] !== 2) || ps[0] || 1; }
 const turnTo = d => { const ps = pool(); if (ps.length < 2) return; pick(ps[(ps.indexOf(sel) + d + ps.length) % ps.length], d); tone(520, 640, .06, .06); };
@@ -1141,7 +1167,7 @@ $('nextWho').addEventListener('click', () => { wake(); turnTo(1); });
 // the model stands in what the words leave free: between the title and the name on the start screen, and above the report at the end of a visit
 function introFit() { const w = stage.clientWidth || 390, h = stage.clientHeight || 700, a = intro ? document.querySelector('#start .title').getBoundingClientRect().bottom : 56, b = intro ? document.querySelector('#start .foot').getBoundingClientRect().top : Math.max(a + 190, document.querySelector('#done .card').getBoundingClientRect().top + 74); if (b <= a) return;
   if (intro) for (const id of ['prevWho', 'nextWho']) $(id).style.top = Math.round((a + b) / 2 - 24) + 'px';   // the arrows stand beside the model, never on the name
-  introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; }
+  introFar = Math.max(1, .86 * w / Math.max(120, b - a - 14)); introUp = -(h / 2 - (a + b) / 2) / h; introPx = Math.min(.7 * w, b - a - 50, 420); if (intro && STOOL) introUp -= 8 / h; }
 new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 new ResizeObserver(() => { if (ended && !intro) { introFit(); swing(.7); } }).observe(document.querySelector('#done .card'));
 // where you are in the ten days, and who is still waiting: that is all the start screen has to say about it
@@ -1156,7 +1182,7 @@ function startScreen() {
   say('whoState', !can ? 'After ' + firstOf(1) + '.' : lv ? kept[sel].done ? 'Only your advice is missing.' : 'Still in the chair' + (calm || learning() ? '.' : ' \u00b7 ' + clockText(kept[sel].t) + ' left') : m ? (files[sel].visit === 2 ? 'Second visit' : 'Last visit') + mins : o === 2 ? 'Healthy.' : o === 1 ? 'Better, not healthy.' : o === 0 ? 'No better.' : 'First visit' + mins);
   $('whoState').className = m ? 'work' : o === 2 ? 'ok' : '';
   say('hints', guided ? 'Hints on' : 'Hints off'); $('hints').setAttribute('aria-pressed', String(guided));
-  say('calm', calm ? 'Clock off' : 'Clock on'); $('sharp').hidden = Q === 2;
+  say('calm', calm ? 'Clock off' : 'Clock on'); $('sharp').hidden = Q === 2 || Q === 1 && matchMedia('(pointer: coarse)').matches;
   say('go', !can ? 'First, see ' + firstOf(1) : lv ? 'Continue with ' + first : m ? 'Call ' + first + ' in' : o === 2 || done ? 'See ' + first + ' again' : on ? 'Call ' + first + ' in' : 'Start'); $('go').disabled = !can;
   $('ticks').hidden = $('prevWho').hidden = $('nextWho').hidden = ps.length < 2;
   ticks.forEach((b, i) => { b.hidden = !ps.includes(i + 1); const q = record[i], md = mid(i + 1) || isLive(i + 1); b.className = (i + 1 === sel ? 'on ' : '') + (q === 2 ? 'ok' : md || q === 0 || q === 1 ? 'work' : ''); b.setAttribute('aria-current', String(i + 1 === sel));
@@ -1185,7 +1211,7 @@ $('sendForm').addEventListener('submit', async e => { e.preventDefault(); wake()
   try { await navigator.clipboard.writeText(text); say2('Copied. Now paste it into a message to your teacher.'); } catch (x) { $('sendLink').hidden = false; $('sendLink').value = text; $('sendLink').select(); say2('Copy this text and send it to your teacher.'); } });
 function begin() { if (!intro || !canPlay(sel)) return; dayOn = sel > CASES.length || unlocked || over() ? 0 : dayIs(); const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; throwLuck(patient); newPatient(patient); }
   intro = false; lieDown(true); document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = inChair ? .92 : LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
-  if (drill) startRound(); else if (caseOf(patient).chart && !seen.size) toDesk(1.25); else if (learning() && guided && !seen.size) enter(PLACES[0]); }   // first the chart, then the chair. The very first visit goes on from there straight to the front teeth: one lump, one tool
+  if (drill) startRound(); else if (caseOf(patient).chart && !seen.size) toDesk(inChair ? .95 : 1.25); else if (learning() && guided && !seen.size) enter(PLACES[0]); }   // first the chart, then the chair. The very first visit goes on from there straight to the front teeth: one lump, one tool
 function startRound() { if (drill.start) for (const c of chips) if (c.state === 1) { c.state = drill.start; c.mesh.visible = false; film(c, 1); c.stain.visible = true; }
   enter(PLACES[task.at[0]]); toast(task.ask, 2800); saveNow(); }
 // from the start screen straight into a round, or into the mouth of the day; one you left in the middle goes on where it was
@@ -1196,8 +1222,8 @@ $('toDay').addEventListener('click', () => { wake(); call(DAY); });
 const practice = skillPage;
 $('roundMore').addEventListener('click', () => { wake(); newPatient(patient); startRound(); }); $('roundBack').addEventListener('click', () => { wake(); home(); practice(); });
 // you tap the mouth, or the button, and the view moves down to it
-const finger3 = new T.Raycaster(), onMouth = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); return finger3.intersectObjects(Object.keys(made).filter(k => /^(tooth|gum|base)/.test(k) && made[k].visible).map(k => made[k]), false).length > 0; };
-function callIn() { if (!intro || !canPlay(sel)) return; tone(420, 640, .16, .05); tryBetter(); begin(); deaf(600); }   // a slow second tap must not land on a marker that has only just come up
+const finger3 = new T.Raycaster(), onMouth = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); if (atHome()) return finger3.intersectObject(disc, true).length > 0; return finger3.intersectObjects(Object.keys(made).filter(k => /^(tooth|gum|base)/.test(k) && made[k].visible).map(k => made[k]), false).length > 0; };
+function callIn() { if (!intro || !canPlay(sel)) return; tone(420, 640, .16, .05); if (!STOOL) tryBetter(); begin(); deaf(600); }   // a slow second tap must not land on a marker that has only just come up
 $('go').addEventListener('click', () => { wake(); callIn(); });
 // leaving a visit you have started loses that visit's work, so the way back asks once
 $('home').addEventListener('click', () => { wake(); stopHere(); });
@@ -1231,9 +1257,9 @@ function frame(now) {
   if (!intro && now - keptAt > 1500) { keptAt = now; saveNow(); }
   if (running && !clockWaits && view !== 'desk' && $('ask').hidden && !ended && !intro && (drill || !calm) && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
   // where you look: the whole mouth, or leaned in on a place. Leaned in, the view slides along when the tip nears the edge.
-  if (view === 'place') { const band = place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); scV += ((want - sc) * 49 - scV * 14) * dt; sc += scV * dt; poseFor(place, sc, goal); upp = goal.upp; }
+  if (view === 'place') { const band = free ? 0 : place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); scV += ((want - sc) * 49 - scV * 14) * dt; sc += scV * dt; poseFor(place, sc, goal); upp = goal.upp; }
   else if (view === 'desk') { goal.pos.copy(DESK.eye); goal.tgt.copy(DESK.at); }
-  else { if ((intro || ended) && pid === null) { const want = spinAt + (CALMER.matches ? 0 : .34 * Math.sin(now / 2600)); spinV += ((want - spin) * (ended ? 5 : 22) - spinV * (ended ? 4.4 : 9)) * dt; spin += spinV * dt; } overPose(goal); }   // on the start screen the model sways a little, so you see that it is a thing and not a picture
+  else { if ((intro || ended) && pid === null) { const want = spinAt + (CALMER.matches ? 0 : (inChair ? .2 : .34) * Math.sin(now / 2600)); spinV += ((want - spin) * (ended ? 5 : 22) - spinV * (ended ? 4.4 : 9)) * dt; spin += spinV * dt; } overPose(goal); }   // on the start screen the model sways a little, so you see that it is a thing and not a picture
   if (tk < 1) { tk = Math.min(1, tk + dt / tkFor); const k = smooth5(tk); cur.pos.lerpVectors(from.pos, goal.pos, k); cur.tgt.lerpVectors(from.tgt, goal.tgt, k); if (!CALMER.matches) cur.pos.y += Math.sin(Math.PI * k) * from.pos.distanceTo(goal.pos) * .1; } else { cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); }
   if (DESK.g.visible && view !== 'desk' && tk >= 1) DESK.g.visible = false;
   cam.position.copy(cur.pos); cam.lookAt(cur.tgt); cam.updateMatrixWorld();
@@ -1241,22 +1267,26 @@ function frame(now) {
   { const off = WINDOW - Math.atan2(-fwd.x, -fwd.z), side = clamp(1.6 * Math.sin(off), -1, 1); sun.position.copy(cur.tgt).addScaledVector(right, -128 * side).addScaledVector(UP, 138).addScaledVector(fwd, -58 - 34 * (1 - Math.abs(side))); sun.target.position.copy(cur.tgt); fill.intensity = .22 + .5 * glassIn; }
   // in the chair the light is the small lamp many clinicians wear on their glasses: it comes from almost where you look from, so the back teeth do not lie in the shadow of the front ones.
   // On the whole mouth it is the lamp on its arm, more from the side, which shows the shape of things
-  if (inChair && view !== 'desk') { const e = cam.getWorldDirection(tmp3).negate(); sun.position.copy(cur.tgt).addScaledVector(e, 130).addScaledVector(UP, view === 'place' ? 22 : 70).addScaledVector(right, view === 'place' ? -20 : -62); sun.target.position.copy(cur.tgt); }
+  if (atHome()) { const g = HOME.goal; sun.target.position.copy(g.tgt); sun.position.copy(g.pos).sub(g.tgt).setLength(130).add(g.tgt); sun.position.y += 30; sun.position.x -= 45; }
+  else if (inChair && view !== 'desk') { const e = cam.getWorldDirection(tmp3).negate(); sun.position.copy(cur.tgt).addScaledVector(e, 130).addScaledVector(UP, view === 'place' ? 22 : 70).addScaledVector(right, view === 'place' ? -20 : -62); sun.target.position.copy(cur.tgt); }
   if (inChair) fill.position.copy(cur.tgt).addScaledVector(right, 80).addScaledVector(UP, 120).addScaledVector(fwd, 60); else fill.position.copy(cur.tgt).addScaledVector(right, 25).addScaledVector(UP, 60).addScaledVector(fwd, 90); fill.target.position.copy(cur.tgt);
   for (const k of KINDS) rest[k].visible = !inChair && !intro && !ended && !(held === k && inHand > 0); rest.mirror.visible = !inChair && !intro && !ended && glassIn < .05 && !(view === 'place' && place.mir);
   if (trayT < 3) { trayT += dt; ['mirror', ...KINDS].forEach((k, i) => { const g = rest[k]; if (!g.home) g.home = g.position.clone(); const t = CALMER.matches ? 1 : 1 - Math.pow(1 - clamp((trayT - .3 - i * .08) / .75, 0, 1), 4); g.position.copy(g.home); g.position.z += (1 - t) * 120; }); }   // what you hold is not on the tray
   { const half = view === 'place' ? 60 : 105, sc = sun.shadow.camera; if (sc.right !== half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); sun.shadow.normalBias = .2 * half / 60; }   sun.shadow.radius = .17 * 410 / (2 * half); }
   // the mirror comes in from the left, the way the hand holding it does, and is taken away the same way. Between two groups of teeth it travels along.
-  { const on = view === 'place' && place.mir && !ended, calmer = CALMER.matches, fresh = glassIn <= 0; if (on) rigHome.copy(goal.M);
+  { const there = atHome(), on = there || view === 'place' && place.mir && !ended, calmer = CALMER.matches, fresh = glassIn <= 0; if (there) homeGlass = true; else if (on || fresh) homeGlass = false; if (on && !there) rigHome.copy(goal.M);
     // behind the back teeth there is no room for the mirror and the tongue. In a real mouth the mirror holds the tongue away, so here it sinks out of the way
     { if (STOOL) { const out = view === 'place' && place.side & 1, k = calmer ? 1 : 1 - Math.exp(-dt * 7), to = [out && place.part ? place.part === 1 ? 1 : -1 : 0, view === 'place' ? out && place.up ? 1 : 0 : .35, view === 'place' ? out && !place.up ? 1 : 0 : .2];   // to see the outside of the teeth you pull the lip and the cheek away from them: to that side, up over the upper teeth, or down under the lower ones
         for (let i = 0; i < 3; i++) { cheekOut[i] += (to[i] - cheekOut[i]) * k; if (Math.abs(to[i] - cheekOut[i]) < .002) cheekOut[i] = to[i]; } PULL.set(...cheekOut); }
-      if (tongueIn) { const back = view === 'place' && !ended && place.side === 0 ? 1 : 0, k = calmer ? 1 : 1 - Math.exp(-dt * 7); T3.set(back && place.part ? (place.part === 1 ? -6.5 : 6.5) : 0, -2.2 * back, back && !place.part ? -11 : 0); tongueIn.position.lerp(T3, k); if (tongueIn.position.distanceTo(T3) < .02) tongueIn.position.copy(T3); } const aside = on && place.span > 30 ? 1 : 0; soft.position.y += (-7 * aside - soft.position.y) * (calmer ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(soft.position.y) < .01) soft.position.y = 0; }
+      if (tongueIn) { const back = view === 'place' && !ended && place.side === 0 ? 1 : 0, k = calmer ? 1 : 1 - Math.exp(-dt * 7); T3.set(back && place.part ? (place.part === 1 ? -6.5 : 6.5) : 0, -2.2 * back, back && !place.part ? -11 : 0); tongueIn.position.lerp(T3, k); if (tongueIn.position.distanceTo(T3) < .02) tongueIn.position.copy(T3); } const aside = on && place && place.span > 30 ? 1 : 0; soft.position.y += (-7 * aside - soft.position.y) * (calmer ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(soft.position.y) < .01) soft.position.y = 0; }
     glassIn = calmer ? +on : clamp(glassIn + (on ? dt * 2.1 : -dt * 3.4), 0, 1); rig.visible = glassIn > .01;
-    if (on && inChair) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11), n = goal.N, h = tmp3.copy(right).multiplyScalar(place.grip[0]).addScaledVector(camU, place.grip[1]); readAxes(place); h.addScaledVector(n, -h.dot(n)).normalize(); const p = V().crossVectors(n, h);   // you hold it in your left hand, so the handle leaves to the left: below the lower teeth, and above the upper ones, out of the opening
+    if (there) { const n = tmp3.copy(HOME.look).negate(), x = V().crossVectors(UP, n).normalize(), y = V().crossVectors(n, x), h = V().addScaledVector(y, -.93).addScaledVector(x, -.36).normalize(), p = V().crossVectors(n, h), q = new T.Quaternion().setFromAxisAngle(h, spin);   // held up in the left hand, and twirled by its handle when somebody else is next
+      disc.quaternion.setFromRotationMatrix(MX.makeBasis(V().addScaledVector(h, -.622).addScaledVector(p, -.783), V().addScaledVector(h, .783).addScaledVector(p, -.622), n)).premultiply(q); discTo.copy(disc.quaternion); rigYaw = 0; rig.scale.setScalar(1); rig.userData.at = (rig.userData.at || V()).copy(rigHome);
+      HOME.face.makeBasis(x, y, n).premultiply(new T.Matrix4().makeRotationFromQuaternion(q)).setPosition(rigHome); }
+    if (on && !there && inChair) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11), n = goal.N, h = tmp3.copy(right).multiplyScalar(place.grip[0]).addScaledVector(camU, place.grip[1]); readAxes(place); h.addScaledVector(n, -h.dot(n)).normalize(); const p = V().crossVectors(n, h);   // you hold it in your left hand, so the handle leaves to the left: below the lower teeth, and above the upper ones, out of the opening
       discTo.setFromRotationMatrix(MX.makeBasis(V().addScaledVector(h, -.622).addScaledVector(p, -.783), V().addScaledVector(h, .783).addScaledVector(p, -.622), n)); rigYaw = 0; if (fresh) disc.quaternion.copy(discTo); }
-    if (on) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11); if (!inChair) rigYaw += Math.atan2(Math.sin(goal.yaw - rigYaw), Math.cos(goal.yaw - rigYaw)) * k; rig.userData.at = rig.userData.at || rigHome.clone(); rig.userData.at.lerp(rigHome, k); rig.scale.setScalar(rig.scale.x + (rigSize - rig.scale.x) * k); disc.quaternion.slerp(discTo, k); }
-    if (rig.visible) { const away = 1 - smooth5(glassIn); rig.rotation.y = rigYaw; rig.position.copy(rig.userData.at).addScaledVector(right, -away * 62 * rig.scale.x).addScaledVector(UP, away * 9); } }
+    if (on && !there) { const k = fresh || calmer ? 1 : 1 - Math.exp(-dt * 11); if (!inChair) rigYaw += Math.atan2(Math.sin(goal.yaw - rigYaw), Math.cos(goal.yaw - rigYaw)) * k; rig.userData.at = rig.userData.at || rigHome.clone(); rig.userData.at.lerp(rigHome, k); rig.scale.setScalar(rig.scale.x + (rigSize - rig.scale.x) * k); disc.quaternion.slerp(discTo, k); }
+    if (rig.visible) { const away = 1 - smooth5(glassIn); rig.rotation.y = rigYaw; rig.position.copy(rig.userData.at).addScaledVector(right, -away * (homeGlass ? 9 : 62) * rig.scale.x).addScaledVector(UP, away * (homeGlass ? -46 : 9)); if (homeGlass) HOME.face.setPosition(rig.position); } }
   if (!place) inHand = CALMER.matches ? 0 : clamp(inHand - dt * 2.4, 0, 1);
   if (!place && tool.visible) { tool.visible = inHand > 0; tool.position.copy(handAt); if (!inChair) tool.rotation.set(0, handYaw, 0); carry(handIn); }   // leaning back, the hand lays the tool down again
   if (view === 'place') { const side = place.side, lift = kind === 'spray' ? 2.6 : .15, deep = depthAt(side, tip.s, tip.y), ar = arch(tip.s, place.up);
@@ -1270,7 +1300,7 @@ function frame(now) {
     { const c = kind === 'scaler' && chips.find(c => c.hooked), pull = c ? clamp((tip.y - c.low) / (TUNE.pull * c.r), 0, 1) : 0; strainV += ((pull - strain) * 380 - strainV * 17) * dt; strain += strainV * dt; if (Math.abs(strain) + Math.abs(strainV) < .002 && !pull) strain = strainV = 0; }
     tool.rotation.set(swayY * .0026 + bear * .035 - strain * .1, goal.yaw + swayS * .0038 * sg, swayS * .0014 - bear * .012); if (strain > .05) tool.position.y += Math.sin(now * .11) * .035 * strain;   // under tension the tip trembles a little
     if (inChair) grasp(place, right, swayS, swayY, dt); else handDir.copy(place.side ? V(56, -3, 44) : V(65, 2, 25)).normalize().applyAxisAngle(UP, goal.yaw); handYaw = goal.yaw; handIn = place.hook;
-    { const want = swap > 0 ? swapTo : kind; if (held !== want) { inHand = CALMER.matches ? 0 : Math.max(0, inHand - dt / HALF); if (inHand <= 0) { held = want; tone(1900, 1500, .045, .03); } } else inHand = CALMER.matches ? +!swap : Math.min(1, inHand + dt * (swap > 0 ? 1 / HALF : 1.45)); if (toolT >= 1) showHeld(handIn); }
+    { const want = swap > 0 ? swapTo : kind; if (free) inHand = CALMER.matches ? 0 : Math.max(0, inHand - dt / HALF); else if (held !== want) { inHand = CALMER.matches ? 0 : Math.max(0, inHand - dt / HALF); if (inHand <= 0) { held = want; tone(1900, 1500, .045, .03); } } else inHand = CALMER.matches ? +!swap : Math.min(1, inHand + dt * (swap > 0 ? 1 / HALF : 1.45)); if (toolT >= 1) showHeld(handIn); }
     tool.visible = inHand > 0; if (inHand < 1) carry(handIn);
     const mist = shapes['spray' + (place.hook ? 1 : 0)].mist; mist.visible = pid !== null && kind === 'spray' && !swap && inHand >= 1 && !ended; mist.scale.setScalar(.9 + Math.random() * .2); if (mist.visible) spout(tool.position, inRoom(place.side, tip.s, tip.y, 0)); }
   else if (!$('marks').hidden) for (const b of marks) { const p = world(b.all[0].up, tmp.copy(b.anchor)).project(cam); b.style.translate = ((p.x + 1) / 2 * w).toFixed(1) + 'px ' + ((1 - p.y) / 2 * h).toFixed(1) + 'px'; }   // translate, not transform: the bubbles grow when they appear, and growing would pull a transform in from the corner
@@ -1314,12 +1344,14 @@ addEventListener('pagehide', () => saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); qHold = performance.now() + 1500; gaps = []; });
 function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (gap < 10.5) return; shown = now; const before = drew; drew = frame(now);
   if (fpsEl) { fpsN++; if (now - fpsT >= 1000) { fpsEl.textContent = Math.round(fpsN * 1000 / (now - fpsT)) + ' pictures a second \u00b7 level ' + Q + (slim < 1 ? ' small' : ''); fpsN = 0; fpsT = now; } }
+  // on the homepage there is little to draw, so it says nothing about the phone. And while it stands still, the chart of this patient is made ready
+  if (atHome()) { gaps = []; if (twirling() || glassIn < 1 || tk < 1 || pid !== null) homeRest = 0; else if (++homeRest === 20) { if (deskReady !== deskKey()) prepareDesk(); tryBetter(); } return; }
   if (now < qHold || !drew || !before) return; gaps.push(gap); if (gaps.length < 60 && !(gaps.length > 9 && gaps.reduce((a, b) => a + b) > 4000)) return;
   const each = gaps.sort((a, b) => a - b)[gaps.length >> 1]; gaps = [];
   if (each <= 20) { smooth++; pinned = 0; } else smooth = 0;
   const settle = () => { qHold = now + 2500; keepLevel(); startScreen(); };
   if (fallen) { const was = fallen; fallen = null; if (each > was.each * .85) { pinned = each * 1.5; slim = was.slim; quality(was.q); return settle(); } }
-  if (each <= 26 || each < pinned) return;
+  if (each <= 26 || each < pinned || tk < 1 || twirling() || glassIn > 0 && glassIn < 1) return;   // a step down takes a moment, so it waits until nothing travels
   if (Q === 0 && (each < 40 || slim < .75)) return;
   fallen = { each, q: Q, slim }; if (Q > 0) { ceiling = Q - 1; quality(each > 80 ? 0 : Q - 1); } else { slim -= .15; sharpness(false); }
   settle(); }
@@ -1327,14 +1359,14 @@ function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (g
 { let n = CASES.findIndex((c, i) => mid(i + 1)); if (n < 0) n = played() ? CASES.findIndex((c, i) => record[i] !== 2) : 0; sel = Math.max(0, n) + 1; }
 if (Q < 2) quality(Q);
 // A phone prepares a tool, a light or a surface when it is drawn for the first time, and that can take half a second. So everything is drawn once now, behind the loading line.
-{ const off = [rig, tool, ...Object.values(shapes)].filter(o => !o.visible); for (const o of off) o.visible = true; const four = beadGeo.clone(); four.setAttribute('color', new T.BufferAttribute(new Float32Array(four.attributes.position.count * 4).fill(.5), 4)); const lot = [dye, dyeDeep, dyeHot, stainMat, grit, bloodMat].map(m => add(m === grit || m === bloodMat ? beadGeo : four, m)); overPose(goal); cam.position.copy(goal.pos); cam.lookAt(goal.tgt); cam.updateMatrixWorld(); place = PLACES[1]; rig.position.copy(goal.tgt); const was = intro; intro = false; draw(); intro = was; place = null; for (const o of off) o.visible = false; for (const m of lot) scene.remove(m); }
+{ const off = [rig, tool, ...Object.values(shapes)].filter(o => !o.visible); for (const o of off) o.visible = true; const four = beadGeo.clone(); four.setAttribute('color', new T.BufferAttribute(new Float32Array(four.attributes.position.count * 4).fill(.5), 4)); const lot = [dye, dyeDeep, dyeHot, stainMat, grit, bloodMat].map(m => add(m === grit || m === bloodMat ? beadGeo : four, m)); const was = intro; intro = false; lieDown(STOOL); overPose(goal); cam.position.copy(goal.pos); cam.lookAt(goal.tgt); cam.updateMatrixWorld(); place = PLACES[1]; rig.position.copy(goal.tgt); if (STOOL) { DESK.open({ name: 'A', right: '', sub: '', old: '', marks: Array(56).fill(0), feel: [], notes: [] }); DESK.g.position.copy(goal.tgt); } for (const o of chairSet) o.frustumCulled = false; draw(); DESK.g.visible = false; for (const o of chairSet) o.frustumCulled = /^(cheek|face)$/.test(o.name) ? false : true; intro = was; place = null; for (const o of off) o.visible = false; for (const m of lot) scene.remove(m); }
 setDay(lucks.day || dayNow()); throwAll(); sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 // the page was closed in the middle of a visit, on purpose or not: you are back at the same teeth, with the same tool
 if (kept.open && isLive(kept.open)) { const p = kept.open; if (p > CASES.length) { sel = p; seat(p); } else pick(p); begin(); if (!ended) toast(drill ? 'Here you were. Everything is as you left it.' : capital(firstOf(p)) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { stool: STOOL, get hist() { return hist; }, axes: () => ({ ...readAxes(place) }), jaws, lying, goal, inRoom, chairSet, get inChair() { return inChair; }, goJaw: () => goJaw(), rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
-  fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
+window.mirrorHand = { stool: STOOL, HOME, get hist() { return hist; }, axes: () => ({ ...readAxes(place) }), jaws, lying, goal, inRoom, chairSet, get inChair() { return inChair; }, goJaw: () => goJaw(), rest, rig, DESK, toDesk, toChair, chartOf, dayIs, pool, waiting, over, seenBy, recall() { const p = patient; home(); pick(p); begin(); }, get bye() { return bye; }, lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+  fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get free() { return free; }, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) moveOn(0, px / n); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) moveOn((s - tip.s) / upp / i, (y - tip.y) / upp / i); },
   skip(sec) { tLeft -= sec; }, get booked() { return booked; }, set calm(v) { calm = v; }, set guided(v) { guided = v; }, get guided() { return guided; }, get picks() { return [fits, picks]; }, get chips() { return chips; }, get upp() { return upp; }, get form() { return formLines(); }, get quiet() { return [...quiet].map(pl => PLACES.indexOf(pl)); }, get state() { return { intro, learning: learning(), lesson: { have: [...lesson.have].join(' '), fresh: lesson.fresh, red: lesson.red, out: lesson.out, taught, on: inLesson() }, want: [...document.querySelectorAll('#tools .want')].map(b => b.dataset.tool || 'back').join('+'), weak, listens, care, told, hist, lastTold, press, soreShown: sore.filter(z => z.k > 0).length, visit, fog, crumbs: crumbs.length, sore: sore.map(z => [PLACES.indexOf(z.pl), +z.a.toFixed(1), +z.b.toFixed(1)]), checked: PLACES.map(p => p.checked), spin, lean, view, place: place && place.name, kind, tLeft, nicks, ended }; } };

@@ -121,7 +121,7 @@ button:focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
 #bye li + li { margin-top: 6px; } #bye li b { font-weight: 700; }
 #bye #byeNext { margin-top: 12px; } #bye #byeStop { margin-top: 10px; font-weight: 700; }
 
-/* ---- the start screen: the patient's mouth on the table, in a bright practice. Their name and what they say stand under it.
+/* ---- the start screen: you hold up the mirror in a bright practice, and the next patient's teeth are in the glass. Their name and what they say stand under it.
    No card, no list and no face: the mouth is what there is to look at. You swipe to the next patient; eight short marks show where you are and which mouths are healthy. */
 body.intro .top, body.intro #hint { display: none; }
 #start { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
@@ -131,7 +131,7 @@ body.intro .top, body.intro #hint { display: none; }
 #start h1 { font: 600 16px/1.2 var(--text); }
 #lead { margin-top: 10px; max-width: 24em; font: 500 17px/1.4 var(--text); text-wrap: pretty; }
 #start .foot { position: relative; display: grid; gap: 12px; }
-/* the table under the words is cleared, so that nothing lies behind a line of text: the tools fade out just above the name */
+/* the table under the words is cleared, so that nothing lies behind a line of text: the handle of the mirror fades out just above the name */
 #start .foot::before { content: ""; position: absolute; left: -24px; right: -24px; top: -104px; bottom: -60px; z-index: -1; background: linear-gradient(rgba(207, 225, 222, 0), rgba(207, 225, 222, .98) 100px); }
 #whoName { font: 300 40px/1 var(--text); letter-spacing: -.02em; text-wrap: balance; }
 #whoSays { margin-top: 11px; max-width: 19em; font: 600 18px/1.3 var(--text); text-wrap: pretty; }
