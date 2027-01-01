@@ -189,13 +189,15 @@ function onSurface(side, s, y, lift) { const a = arch(s), q = (depthAt(side, s, 
 
 // ---- teeth are not one colour: warmer at the neck by the gum, and a little grey and glassy at the biting edge. Painted once onto each tooth.
 if (!CAST) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS));
-  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2), own = .965 + .035 * rnd2(+name.slice(-2), 5), most = C.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[ca.constructor.name] || 1 : 1;
+  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2), own = .965 + .035 * rnd2(+name.slice(-2), 5), front = +name.slice(-2) >= 4 && +name.slice(-2) <= 9, most = C.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[ca.constructor.name] || 1 : 1;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let best = 0, bd = 1e9; for (let k = 0; k < NS; k++) { const d = (line[k].x - x) ** 2 + (line[k].z - z) ** 2; if (d < bd) { bd = d; best = k; } }
       const a = line[best], side = (x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0, sAt = S0 + best * DS, g0 = gumAt(side, sAt), h = clamp((y - g0) / Math.max(1, topAt(side, sAt) - g0), 0, 1.2), neck = 1 - sm(.02, .55, h), edge = sm(.7, 1, h), b = line[Math.min(NS - 1, best + 1)], c0 = line[Math.max(0, best - 1)], tl = Math.hypot(b.x - c0.x, b.z - c0.z) || 1;
       // where the relief lies on this tooth: along the arch, and up the wall and on across the biting edge
       uv[i * 2] = (sAt + ((x - a.x) * (b.x - c0.x) + (z - a.z) * (b.z - c0.z)) / tl) / 12; uv[i * 2 + 1] = (y - Math.abs((x - a.x) * a.nx + (z - a.z) * a.nz)) / 12;
       // the model paints a cold grey rim; here it becomes the thin, glassy, still warm edge of a real tooth. And no two teeth have quite the same white
-      ca[i * cs] = Math.min(most, ca[i * cs] * own * (1 - .02 * neck + .07 * edge)); ca[i * cs + 1] = Math.min(most, ca[i * cs + 1] * own * (1 - .075 * neck + .015 * edge)); ca[i * cs + 2] *= own * own * (1 - .20 * neck - .09 * edge); }
+      ca[i * cs] = Math.min(most, ca[i * cs] * own * (1 - .02 * neck + .07 * edge)); ca[i * cs + 1] = Math.min(most, ca[i * cs + 1] * own * (1 - .075 * neck + .015 * edge)); ca[i * cs + 2] *= own * own * (1 - .20 * neck - .09 * edge);
+      // the front teeth are so thin near the tip that the light goes through: a cooler, slightly darker band, and above it the bright edge itself
+      if (front) { const thin = sm(.60, .86, h) * (1 - sm(.93, 1.0, h)); ca[i * cs] *= 1 - .30 * thin; ca[i * cs + 1] *= 1 - .18 * thin; ca[i * cs + 2] *= 1 - .05 * thin; } }
     C.needsUpdate = true; tg.setAttribute('uv', new T.BufferAttribute(uv, 2)); } }
 
 // ---- sore gum is painted onto the gum itself: redder and a little swollen along the gum line, next to tartar that stayed on.
@@ -223,10 +225,11 @@ function setJaw(on) {
 function paintGum() {
   const pos = gPos.array, col = gCol.array, nor = gNor.array, cs = gCol.itemSize; pos.set(gum0.pos); col.set(gum0.col);
   const zones = sore.concat(red, nicked).filter(z => z.k > 0);
-  if (zones.length) for (let i = 0; i < gInfo.length; i++) { const g = gInfo[i]; let w = 0;
-    for (const z of zones) if (z.pl.side === g.side) w = Math.max(w, z.k * sm(z.a - 2.8, z.a + 1.4, g.s) * (1 - sm(z.b - 1.4, z.b + 2.8, g.s)));
-    w *= 1 - sm(.6, 5.2, g.d); if (w <= 0) continue;
-    col[i * cs] *= 1 - .1 * w; col[i * cs + 1] *= 1 - .62 * w; col[i * cs + 2] *= 1 - .58 * w;
+  // sore gum is reddest right at the edge where the tartar sits, and fades downwards in an uneven arc, not in a stripe
+  if (zones.length) for (let i = 0; i < gInfo.length; i++) { const g = gInfo[i], down = Math.max(0, g.d) / 4.1; if (down > 1.3) continue; const uneven = .09 * Math.sin(g.s * 1.9 + g.side * 2) + .06 * Math.sin(g.s * 4.3 + g.d * 1.7); let w = 0;
+    for (const z of zones) if (z.pl.side === g.side) w = Math.max(w, z.k * (1 - sm(.1, 1.12, Math.hypot((g.s - (z.a + z.b) / 2) / ((z.b - z.a) / 2 + 3.4), down) + uneven)));
+    if (w <= 0) continue; const rim = w * (1 - sm(0, 1.5, g.d));
+    col[i * cs] *= 1 - .1 * w - .05 * rim; col[i * cs + 1] *= 1 - .54 * w - .14 * rim; col[i * cs + 2] *= 1 - .50 * w - .12 * rim;
     pos[i * 3] += nor[i * 3] * .62 * w; pos[i * 3 + 1] += nor[i * 3 + 1] * .62 * w; pos[i * 3 + 2] += nor[i * 3 + 2] * .62 * w; }
   gPos.needsUpdate = gCol.needsUpdate = true;
 }
