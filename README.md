@@ -52,6 +52,8 @@ What follows practice:
 - Red or bleeding gum is the sign that something sits at or under the gum edge, so that is where you check with the probe.
 - The probe glides along the gum with a light touch. Leaning into red gum is a mistake, and the game shows it.
 - The scaler gets under the deposit and pulls away from the gum. Pushing into the gum hurts it.
+- Before every visit you turn to a computer and look at the patient's tooth chart: who this is, where tartar was last time, where it feels sore, what you told them and what they did at home. It is drawn from the model itself, so a mark on the chart is where you find it in the mouth. Left and right are the patient's, and the teeth carry the numbers dentists use in most countries (31 to 37 and 41 to 47). A tap on teeth in the chart takes you straight to them. After each visit what you found is kept for the next chart.
+- You can get everywhere without going back to the whole mouth: a flick away from you, or a longer push past the biting edge, takes you over the teeth to the inner side, and towards you brings you back. Sideways it goes on all the way round, also behind the last back teeth. The same ways are there as buttons.
 - What the patient writes on the form (bleeding when brushing, tender gum) points to places where the gum itself shows little.
 - The inside of the teeth is worked in the mirror.
 
