@@ -225,10 +225,10 @@ body.intro .top, body.intro #hint { display: none; }
 @media (prefers-reduced-motion: reduce) { .top #clock.low { animation: none; } }
 
 /* ---- your progress: one page a student can come back to and show a teacher. Built from the visits finished on this device. */
-#progress { position: absolute; inset: 0; z-index: 8; display: grid; justify-items: center; padding: calc(env(safe-area-inset-top) + 6px) 0 calc(env(safe-area-inset-bottom) + 6px); background: #d4e4e1; animation: words .35s cubic-bezier(.16, 1, .3, 1); }
-#progress[hidden] { display: none; }
-#progress .card { width: 100%; max-width: 430px; max-height: 100%; overflow-y: auto; }
-#progress p { margin-top: 8px; }
+#progress, #practice { position: absolute; inset: 0; z-index: 8; display: grid; justify-items: center; padding: calc(env(safe-area-inset-top) + 6px) 0 calc(env(safe-area-inset-bottom) + 6px); background: #d4e4e1; animation: words .35s cubic-bezier(.16, 1, .3, 1); }
+#progress[hidden], #practice[hidden] { display: none; }
+#progress .card, #practice .card { width: 100%; max-width: 430px; max-height: 100%; overflow-y: auto; }
+#progress p, #practice p { margin-top: 8px; }
 #progress p:empty, #progBars:empty, #progWho:empty { display: none; }
 #progBars { display: flex; align-items: flex-end; gap: 6px; height: 74px; margin-top: 14px; padding-top: 18px; border-bottom: 1.5px solid rgba(18, 48, 47, .3); }
 #progBars i { position: relative; flex: 1; max-width: 30px; background: var(--ink); border-radius: 3px 3px 0 0; }
@@ -253,3 +253,17 @@ body.intro .top, body.intro #hint { display: none; }
 body.asking .top, body.asking #tools, body.asking #finish, body.asking #form, body.asking #marks, body.asking #hint, body.asking .go { visibility: hidden; }
 #start .fine { font-size: 14.5px; }
 @media (prefers-reduced-motion: reduce) { #ask .card { animation: none; } }
+
+/* ---- practice: a plain list of three skills, with how far your hand has got on the right */
+#more { display: flex; justify-content: space-between; margin: 4px -8px -6px; }
+#more[hidden] { display: none; }
+#more button { min-height: 44px; padding: 6px 8px; background: none; color: var(--ink); font: 500 16px/1.2 var(--text); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(18, 48, 47, .4); }
+#pracList { margin-top: 16px; border-bottom: 1px solid rgba(18, 48, 47, .2); }
+#pracList button { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; align-items: baseline; width: 100%; height: auto; min-height: 74px; margin: 0; padding: 14px 0; border-radius: 0; border-top: 1px solid rgba(18, 48, 47, .2); background: none; color: var(--ink); text-align: left; }
+#pracList button:active { background: rgba(18, 48, 47, .06); }
+#pracList b { font: 600 19px/1.25 var(--text); }
+#pracList i { font: 500 15px/1.25 var(--text); color: #4a22b0; }
+#pracList span { grid-column: 1 / -1; font: 500 15.5px/1.35 var(--text); color: rgba(18, 48, 47, .8); }
+#roundNext { margin-top: 12px; font-weight: 600; text-wrap: pretty; }
+.mark[hidden] { display: none; }
+@media (max-height: 699px) { #more { margin-top: 0; } #more button { font-size: 15px; } }

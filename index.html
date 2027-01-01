@@ -10,7 +10,7 @@
 <meta property="og:title" content="Mirror Hand">
 <meta property="og:description" content="A patient sits down in your chair. What is wrong in this mouth, and what helps? Take your time and try. In six months you see how it went.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2324133d'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23d3dae3'/%3E%3Ccircle cx='38' cy='27' r='7' fill='%236536d6'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body class="intro">
 
@@ -55,6 +55,13 @@
       <div id="trend" aria-hidden="true"></div>
       <button id="again" type="button">Next patient</button>
     </div>
+    <div id="round" hidden>
+      <h2 id="roundHead"></h2>
+      <p id="roundSum"></p>
+      <p id="roundNext"></p>
+      <button id="roundMore" type="button">Once more</button>
+      <button id="roundBack" type="button" class="plain">Back to practice</button>
+    </div>
     <div id="advice" hidden>
       <h2>What do you tell them?</h2>
       <p>You cleaned this mouth today, but for the next six months the patient is alone with a toothbrush. Look where the tartar sat. Which one thing would you ask them to do at home?</p>
@@ -88,6 +95,7 @@
       <p id="whoAbout"></p>
       <p id="whoState"></p>
       <button type="button" id="go">Start</button>
+      <p id="more" hidden><button type="button" id="toPractice">Practise one skill</button> <button type="button" id="toDay">Mouth of the day</button></p>
     </div>
     <nav id="ticks" aria-label="Today's patients"></nav>
     <p class="fine">A game in the making with made-up patients. Not dental advice.<br><button type="button" id="calm">Play without a clock</button> <button type="button" id="sharp" hidden>Sharper picture</button></p>
@@ -101,11 +109,21 @@
     <div id="progBars" aria-hidden="true"></div>
     <p id="progTime"></p>
     <p id="progSlip"></p>
+    <p id="progSkill"></p>
     <ol id="progWho"></ol>
     <p class="truth">These are the game’s own numbers, from the visits finished on this device. They are not a grade.</p>
     <button type="button" id="progCopy">Copy as text</button>
     <button type="button" id="progBack" class="plain">Back to the patients</button>
     <button type="button" id="wipe" class="plain faint">Start over</button>
+  </div>
+</section>
+
+<section id="practice" hidden>
+  <div class="card">
+    <h2>Practise one skill</h2>
+    <p>Short rounds without a clock. Every round is a new mouth, and it asks for a little more once your hand is steady.</p>
+    <div id="pracList"></div>
+    <button type="button" id="pracBack">Back to the patients</button>
   </div>
 </section>
 
@@ -120,9 +138,9 @@
 
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
-<script src="model/surface.js?v=26"></script>
-<script src="model/crooked.js?v=26"></script>
-<script src="plaque.js?v=26"></script>
-<script src="game.js?v=26"></script>
+<script src="model/surface.js?v=27"></script>
+<script src="model/crooked.js?v=27"></script>
+<script src="plaque.js?v=27"></script>
+<script src="game.js?v=27"></script>
 </body>
 </html>

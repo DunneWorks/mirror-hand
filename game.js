@@ -375,9 +375,32 @@ const CASES = [
   { who: 'Rosa Baum', age: 58, at: '14:15', about: 'Has smoked a pack a day for thirty years.', says: 'I smoke, and my gum never bleeds.', last: 'four years ago', ask: 'Is that good news?', weak: 'gaps', listens: 1, load: 1.3, trait: 'mask' },
   { who: 'Karl Stein', age: 70, at: '15:00', about: 'A retired carpenter who looks after a garden and two grandchildren.', says: 'I have not seen a dentist in ten years.', last: 'ten years ago', ask: 'Where do you begin?', weak: 'back', listens: 1, load: 1.5, trait: 'late' },
 ];
-const caseOf = p => CASES[p - 1] || null;
+// ---- practice: short rounds on one skill, without a clock, and one patient a day.
+// A round puts a few pieces where one skill is needed, and only the tool for it. It is over when they are all found, or all off. With at most one touch
+// of the gum the next round asks for more: more teeth, and then the thing that makes this skill hard on a real patient. A level is never lost again.
+const DRILLS = {
+  101: { name: 'Sore gum', about: 'What hides under the red?', tool: 'probe', deep: true, steps: [{ at: [0], n: 4, ask: 'What hides under the red?' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 3, trait: 'mask', ask: 'Nothing is red here. Where is it?' }],
+    grow: ['', 'The next round has two groups of teeth.', 'In the next round the gum shows no red at all, as with some people who smoke.', 'That was the hardest kind: you found it without any red to lead you.'],
+    tip: 'Let the probe rest on the edge of the gum and run along it. Pressing is what hurts.' },
+  102: { name: 'In the mirror', about: 'Up is down in there. Can your hand follow?', tool: 'scaler', steps: [{ at: [1], n: 4, ask: 'You only see them in the mirror.' }, { at: [1, 3], n: 4, ask: 'Two groups of teeth this time.' }, { at: [1, 3, 5], n: 4, ask: 'All the way round this time.' }],
+    grow: ['', 'The next round goes on behind the back teeth.', 'The next round goes all the way round.', 'All the way round in the mirror. This is the skill the game is named after.'],
+    tip: 'In the mirror up and down trade places. One small move first shows you which way the tool goes.' },
+  103: { name: 'Between the teeth', about: 'The place a brush never gets to.', tool: 'scaler', wish: 'gap', steps: [{ at: [0], n: 4, ask: 'They sit in the gaps.' }, { at: [0, 2], n: 4, ask: 'Two groups of teeth this time.' }, { at: [0, 2, 4], n: 4, trait: 'crowd', ask: 'These front teeth overlap.' }],
+    grow: ['', 'The next round has two groups of teeth.', 'In the next round the front teeth overlap.', 'Even between crooked teeth you got every piece.'],
+    tip: 'Set the scaler just under the piece and pull up, away from the gum. Pushing down is what hurts.' } };
+const LEVELS = ['Started', 'Getting the feel', 'Steady', 'Sure hand'];
+let skills = {}, days = {}, drill = null, task = null, roundDone = false;
+try { const q = JSON.parse(localStorage.getItem('mirrorhand.skills')); if (q && typeof q === 'object') skills = q; } catch (e) {}
+try { const q = JSON.parse(localStorage.getItem('mirrorhand.days')); if (q && typeof q === 'object') days = q; } catch (e) {}
+const skillOf = p => skills[p] || { lv: 0, n: 0 };
+// The mouth of the day: one visit, drawn from the date, so it is the same mouth for everyone on that day. Missing a day costs nothing and nothing counts the days.
+const DAY = 200, TODAYS = [['', 'It has been a while since my last cleaning.'], ['tender', 'My gums are tender. Please be careful.'], ['stain', 'I drink coffee from morning to night.'], ['hidden', 'Nothing bothers me. I am only here for a check.'], ['crowd', 'My front teeth overlap a little.'], ['mask', 'I smoke, and my gum never bleeds.'], ['late', 'I have not been to a dentist in years.']];
+const dayNow = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+let today = null; function setDay(day) { const r = dice(day * 7), [trait, says] = TODAYS[Math.floor(r() * TODAYS.length)]; today = { who: 'Mouth of the day', first: 'the patient', about: '', says, ask: 'What do you see in this mouth?', last: '', weak: LEANS[Math.floor(r() * 3)], listens: 1, load: 1.1 + .1 * Math.floor(r() * 3), trait, day }; }
+const drillCase = p => ({ who: DRILLS[p].name, first: 'the round', about: '', says: '', last: '', weak: 'gaps', listens: 1, load: 1, trait: (DRILLS[p].steps[Math.min(2, skillOf(p).lv)]).trait });
+const caseOf = p => CASES[p - 1] || (p === DAY ? today : DRILLS[p] ? drillCase(p) : null), capital = t => t[0].toUpperCase() + t.slice(1);
 // the names, ages and lives of the patients are made up; none is a real person
-const nameOf = p => caseOf(p) ? caseOf(p).who : 'Patient ' + p, firstOf = p => nameOf(p).split(' ')[0];
+const nameOf = p => caseOf(p) ? caseOf(p).who : 'Patient ' + p, firstOf = p => caseOf(p) && caseOf(p).first || nameOf(p).split(' ')[0];
 const leanOf = p => caseOf(p) ? caseOf(p).weak : LEANS[Math.floor(dice(p * 104729)() * 3)];
 // brushing advice does nothing for the gaps between teeth, and cleaning between the teeth does nothing for the faces
 const zoneOf = (pl, s) => nearGap(s) ? 'gaps' : pl === PLACES[1] ? 'front' : PLACES.indexOf(pl) >= 2 ? 'back' : null;
@@ -402,12 +425,32 @@ function putChip(pl, s, y, rr, deep, form) {
   const st = add(lumpGeo, stainMat); st.castShadow = false; st.quaternion.copy(quat); st.visible = false; st.position.copy(home);
   const c = { pl, s, y, r: rr, mesh: m, stain: st, home, quat, state: deep ? 0 : 1, deep: !!deep, hooked: false, low: 0, pop: 1, rub: 0, form: form || '', layers: form === 'ledge' ? 2 : 1 }; grow(c); size(c, 1); chips.push(c);
 }
-function layChips(patient, visit) {  // every patient has their own mouth; the same patient number is the same mouth for everyone
+// Chance. What a patient is like never changes: their weak spot, how they listen, the rule they bring. Where the tartar sits and where the gum is sore is
+// thrown anew each time their three visits begin, so nobody learns a mouth by heart. The number that was thrown (luck) is kept with the patient, so a visit
+// you come back to is the same mouth. 0 is the mouth each patient had before there was chance; the first visit of all stays there, because the lesson needs it.
+let lucks = {}; try { const q = JSON.parse(localStorage.getItem('mirrorhand.luck')); if (q && typeof q === 'object') lucks = q; } catch (e) {}
+const keepLuck = () => { try { localStorage.setItem('mirrorhand.luck', JSON.stringify(lucks)); } catch (e) {} };
+const throwLuck = p => { lucks[p] = -1 - Math.floor(Math.random() * 999983); keepLuck(); };   // below zero: thrown, but not checked yet
+const luckOf = p => Math.abs(lucks[p] || 0);
+// A throw only counts if it is a fair mouth for this patient: about as much work as ever, something to do in every place, something hidden but not too much,
+// and the weak spot clearly where the patient's own weak spot is, since that is what the advice has to be read from. Otherwise the next number is taken.
+const spread = () => { const z = { gaps: 0, front: 0, back: 0, face: 0 }; for (const c of chips) z[zoneOf(c.pl, c.s) || 'face']++; return z; };
+const USUAL = {};
+function fairMouth(p) { const u = USUAL[p], z = spread(), n = chips.length, hid = chips.filter(c => c.state === 0).length, by = PLACES.map(pl => chips.filter(c => c.pl === pl).length);
+  return n >= u.n * .88 && n <= u.n * 1.12 && Math.min(...by) >= 1 && hid >= Math.max(1, u.hid * .6) && hid <= u.hid * 1.5 + 1 && z[weak] >= u.z * .85; }
+function layChips(patient, visit) {
+  const l = luckOf(patient); drill = DRILLS[patient] || null; task = drill ? drill.steps[Math.min(2, skillOf(patient).lv)] : null;
+  if (drill || visit > 1 || !(lucks[patient] < 0)) return layMouth(patient, visit, l);
+  { layMouth(patient, 1, 0); USUAL[patient] = { n: chips.length, hid: chips.filter(c => c.state === 0).length, z: spread()[weak] }; }
+  for (let k = 0; k < 24; k++) { layMouth(patient, 1, l + k); if (fairMouth(patient)) { lucks[patient] = l + k; return keepLuck(); } }
+  lucks[patient] = 0; keepLuck(); layMouth(patient, 1, 0);
+}
+function layMouth(patient, visit, luck) {
   unlay(); crumbs.concat(washed).forEach(k => scene.remove(k.mesh)); setJaw(has('crowd'));
-  flying = []; chips = []; crumbs = []; washed = []; sore = []; for (const z of nicked) if (z.bead) scene.remove(z.bead); nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31), back = visit > 1 && last;
+  flying = []; chips = []; crumbs = []; washed = []; sore = []; for (const z of nicked) if (z.bead) scene.remove(z.bead); nicked = []; const rnd = dice(patient * 7919 + (visit - 1) * 31 + luck * 6007), back = visit > 1 && last;
   const load = caseOf(patient) ? caseOf(patient).load : 1 + TUNE.worse * 3;  // each new patient has a worse mouth, up to the fourth
   weak = leanOf(patient); listens = listenOf(patient); const extra = Math.round(TUNE.weak * load), heard = { gaps: 0, front: 0, back: 0 };
-  for (const pl of PLACES) { const big = pl.span / 28.6, taken = [], at = PLACES.indexOf(pl), gapsHere = GAPS.filter(g => g > pl.lo + 2 && g < pl.hi - 2), wishes = [];
+  for (const pl of PLACES) { const big = pl.span / 28.6, taken = [], at = PLACES.indexOf(pl); if (task && !task.at.includes(at)) continue; const gapsHere = GAPS.filter(g => g > pl.lo + 2 && g < pl.hi - 2), wishes = [];
     if (back) {  // six months later: what you left on has grown, and the gum next to it is swollen. Where you scraped but did not polish, some has come back.
       // a piece is never so big or so low that you cannot get under it without touching the gum
       for (const o of last.left) if (o.p === at) { const g = gumAt(pl.side, o.s), room = topAt(pl.side, o.s) - g, rr = Math.min(o.r * 1.25, 1.7 * big, room / 2.4), y = Math.max(g + rr * .8, Math.min(g + room - 1.6 * rr, o.y)); putChip(pl, o.s, y, rr, false); taken.push([o.s, y]);
@@ -415,17 +458,18 @@ function layChips(patient, visit) {  // every patient has their own mouth; the s
       for (const o of last.rough) if (o.p === at && rnd() < .5) { putChip(pl, o.s, o.y, o.r, false); taken.push([o.s, o.y]); }
     }
     // a wish is one piece that wants to grow here: next to a gap between two teeth, on the face of a tooth away from the gaps (mid), or anywhere
-    if (back) {  // a little grows back everywhere, and a lot at the weak spot
+    if (task) for (let i = task.n; i > 0; i--) wishes.push(drill.wish || 'any');
+    else if (back) {  // a little grows back everywhere, and a lot at the weak spot
       for (let i = Math.round(pl.count * load * TUNE.back); i > 0; i--) wishes.push(rnd() < .12 ? 'gap' : 'any');
       const share = weak === 'front' ? (at === 1 ? extra : 0) : weak === 'back' ? (at >= 2 ? Math.floor(extra / 4) + (at - 2 < extra % 4 ? 1 : 0) : 0) : Math.floor(extra / 6) + (at < extra % 6 ? 1 : 0);
       for (let i = share; i > 0; i--) wishes.push(weak === 'gaps' ? 'gap' : 'mid');
     } else for (let i = Math.round(pl.count * load * MIX[weak][at]) + (rnd() < .35 ? 1 : 0) - (rnd() < .25 ? 1 : 0); i > 0; i--) wishes.push(rnd() < (weak === 'gaps' ? .85 : .1) ? 'gap' : 'any');
-    if (has('crowd') && at < 2) wishes.unshift(...(!back ? ['gap', 'gap', 'gap'] : care.gaps ? [] : ['gap']));   // where teeth overlap the brush does not get in, until they clean between them
+    if (has('crowd') && at < 2 && !task) wishes.unshift(...(!back ? ['gap', 'gap', 'gap'] : care.gaps ? [] : ['gap']));   // where teeth overlap the brush does not get in, until they clean between them
     let tries = 0; const plan = [];
     for (const wish of wishes) for (let ok = false; !ok && tries < 900; tries++) {
       const atGap = wish === 'gap' && gapsHere.length > 0, s = atGap ? gapsHere[Math.floor(rnd() * gapsHere.length)] + (rnd() < .5 ? -1 : 1) * (.7 + rnd() * .8) : pl.lo + 1 + rnd() * (pl.hi - pl.lo - 2);
       if (!atGap && nearGap(s) && (wish === 'mid' || rnd() < .7)) continue;
-      const g = gumAt(pl.side, s), room = topAt(pl.side, s) - g, rr = Math.min((.95 + rnd() * .3) * big, room / 2.4), deep = rnd() < (!back && (has('hidden') || has('mask')) ? .5 : back && has('mask') ? .4 : TUNE.deep), up = deep ? 0 : rnd() < .35 ? 1.5 + rnd() * 2.5 : 0;
+      const g = gumAt(pl.side, s), room = topAt(pl.side, s) - g, rr = Math.min((.95 + rnd() * .3) * big, room / 2.4), deep = task ? !!drill.deep : rnd() < (!back && (has('hidden') || has('mask')) ? .5 : back && has('mask') ? .4 : TUNE.deep), up = deep ? 0 : rnd() < .35 ? 1.5 + rnd() * 2.5 : 0;
       const low = g + rr * (deep ? .6 : .8), y = Math.max(low, Math.min(g + room - 1.6 * rr, low + up)); if (rr < .55 * big) continue; if (taken.some(t => Math.abs(t[0] - s) < (atGap ? 1.7 : 2.1) * big && Math.abs(t[1] - y) < 2 * big)) continue;
       ok = true;
       // where they now clean well only every sixth new piece grows, where they clean on some days every second one. Counted, not rolled.
@@ -446,7 +490,7 @@ function layChips(patient, visit) {  // every patient has their own mouth; the s
   // But the gum does not always show it. From the second patient on, in up to two places the gum stays quiet, and only what the patient wrote on
   // their form points there: you probe there because of what you read. Its own dice, so the tartar itself lies where it always lay.
   quiet = new Set(); if (has('mask')) { for (const pl of PLACES) if (chips.some(c => c.pl === pl && c.state === 0)) quiet.add(pl); }   // a smoker's gum does not bleed or redden: nothing shows
-  else if (patient > 1) { const fr = dice(patient * 104729 + visit * 17); for (const pl of PLACES) if (quiet.size < 2 && chips.some(c => c.pl === pl && c.state === 0) && fr() < .55) quiet.add(pl);
+  else if (patient > 1 && !task) { const fr = dice(patient * 104729 + visit * 17 + luck * 3571); for (const pl of PLACES) if (quiet.size < 2 && chips.some(c => c.pl === pl && c.state === 0) && fr() < .55) quiet.add(pl);
     if (patient === 2 && visit === 1 && !quiet.size) { const pl = PLACES.slice(2).concat(PLACES.slice(0, 2)).find(pl => chips.some(c => c.pl === pl && c.state === 0)); if (pl) quiet.add(pl); } }   // the first form a player ever reads always points somewhere
   red = chips.filter(c => c.state === 0 && !quiet.has(c.pl)).map(c => ({ pl: c.pl, a: c.s - c.r - .5, b: c.s + c.r + .5, k: 1, c })); paintGum();
 }
@@ -550,16 +594,18 @@ try { const q = JSON.parse(localStorage.getItem('mirrorhand.log')); if (Array.is
 const seenThrough = o => o === 0 || o === 1 || o === 2, mid = p => { const f = files[p]; return !!f && !f.closed && f.visit > 1 && f.visit <= VISITS && !!f.last; };
 // until the first visit of the first patient is over, the others wait: that visit is where the moves are learned
 const played = () => record.some(seenThrough) || CASES.some((c, i) => mid(i + 1) || (files[i + 1] && files[i + 1].closed)), canPlay = p => p === 1 || unlocked || played();
-function keep() { files[patient] = { visit, last, lastTold, hist, care: { ...care }, told: { ...told } }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); localStorage.setItem('mirrorhand.record', JSON.stringify(record)); } catch (e) {} }
+// every patient who has not been in yet gets their own throw; who has begun keeps the mouth they came with
+const throwAll = () => { for (let p = 1; p <= CASES.length; p++) if (lucks[p] === undefined && !files[p] && !kept[p] && (p > 1 || played())) throwLuck(p); };
+function keep() { if (patient > CASES.length) return; files[patient] = { visit, last, lastTold, hist, care: { ...care }, told: { ...told } }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); localStorage.setItem('mirrorhand.record', JSON.stringify(record)); } catch (e) {} }
 // People close a page without meaning to: a swipe from the edge, a second tap that lands on whatever came up under the finger. Two people past sixty did, and
 // did not know how they got there. So nothing they do by accident may cost them anything: the visit is written down as it stands, every other second,
 // for each patient, and when the game opens again it opens there. The clock waits until they touch the teeth.
 let kept = {}, keptAt = 0, clockWaits = false; try { const q = JSON.parse(localStorage.getItem('mirrorhand.now')); if (q && typeof q === 'object') kept = q; } catch (e) {}
-const isLive = p => { const k = kept[p], f = files[p]; return !!k && k.seen.length > 0 && !(f && f.closed) && k.v === (mid(p) ? f.visit : 1); };
+const isLive = p => { const k = kept[p], f = files[p]; return !!k && k.seen.length > 0 && !(f && f.closed) && k.v === (mid(p) ? f.visit : 1) && (k.l || 0) === luckOf(p); };
 const writeKept = () => { try { localStorage.setItem('mirrorhand.now', JSON.stringify(kept)); } catch (e) {} };
 function dropKept(p) { delete kept[p]; writeKept(); }
-function saveNow() { if (intro || !$('file').hidden) return; const at = q => PLACES.indexOf(q), two = x => Math.round(x * 100) / 100; kept.open = patient;
-  kept[patient] = { v: visit, c: chips.map(c => [c.state, c.layers, two(c.s)]), k: crumbs.map(k => [at(k.pl), two(k.s), two(k.y), two(k.r)]), z: nicked.filter(z => z.k > 0).map(z => [at(z.pl), two(z.s), two(z.a), two(z.b), two(z.k)]), g: nicks, e: extra, t: tLeft, w: swaps,
+function saveNow() { if (intro || !$('file').hidden || drill && ended) return; const at = q => PLACES.indexOf(q), two = x => Math.round(x * 100) / 100; kept.open = patient;
+  kept[patient] = { v: visit, l: luckOf(patient), c: chips.map(c => [c.state, c.layers, two(c.s)]), k: crumbs.map(k => [at(k.pl), two(k.s), two(k.y), two(k.r)]), z: nicked.filter(z => z.k > 0).map(z => [at(z.pl), two(z.s), two(z.a), two(z.b), two(z.k)]), g: nicks, e: extra, t: tLeft, w: swaps,
     seen: [...seen].map(at), ch: PLACES.map(pl => [pl.checked, pl.said, pl.swept]), kind, place: place ? at(place) : -1, s: two(tip.s), taught, have: [...lesson.have], red: lesson.red, done: ended, up: outOfTime }; writeKept(); }
 function restore(k) {   // the mouth is laid out again the way it always is for this visit, and then everything that had happened to it is done again
   if (k.c.length !== chips.length || k.c.some((q, i) => Math.abs(q[2] - chips[i].s) > .02)) return dropKept(patient);   // a newer version of the game lays this mouth out differently: then the visit starts at its beginning
@@ -603,7 +649,7 @@ const RANKS = [[0, 'New in the practice'], [1, 'First healthy mouth'], [2, 'Stea
 const healthy = () => record.filter(o => o === 2).length, rankOf = h => RANKS.filter(q => h >= q[0]).pop(), nextRank = h => RANKS.find(q => q[0] > h);
 // Every visit is booked for a time, as in a practice: more for a mouth with more to do, and for thick tartar. The very first visit gets more, because the moves are new.
 // The owner first asked for no clock at all, then played it and found it too easy: "a little bit of pressure", "time is money". So the clock is back, and it can be switched off in the waiting room.
-const bookedFor = () => Math.round((60 + 6 * chips.reduce((n, c) => n + (c.layers > 1 ? 1.5 : 1), 0)) * (learning() ? 1.6 : 1) / 15) * 15;   // my own guess at a fair time; to be tuned with real thumbs
+const bookedFor = () => drill ? 3600 : Math.round((60 + 6 * chips.reduce((n, c) => n + (c.layers > 1 ? 1.5 : 1), 0)) * (learning() ? 1.6 : 1) / 15) * 15;   // my own guess at a fair time; to be tuned with real thumbs
 const clockText = sec => { sec = Math.max(0, Math.ceil(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
 function say(id, text) { const el = $(id); if (el.textContent !== text) el.textContent = text; }
 // Using a tool on something it cannot move makes no sound and no words: the tool that does the job lights up for a few seconds.
@@ -613,9 +659,10 @@ function wrongTool(tool, went) { if (toolHasWork()) return;   // passing over a 
 function toast(text, ms) { const el = $('toast'); el.textContent = text; el.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), ms || 900); }
 const here = () => chips.filter(c => c.pl === place), open = pl => chips.filter(c => c.pl === pl && (c.state === 1 || c.state === 2)).length;
 
-const cleanAt = pl => !open(pl) && !crumbs.some(q => q.pl === pl) && !redHere(pl) && !chips.some(c => c.pl === pl && c.state === -1);
+const todo = pl => drill ? chips.filter(c => c.pl === pl && c.state === (drill.tool === 'probe' ? 0 : 1)).length : open(pl);
+const cleanAt = pl => drill ? !todo(pl) : !open(pl) && !crumbs.some(q => q.pl === pl) && !redHere(pl) && !chips.some(c => c.pl === pl && c.state === -1);
 const nextTo = (pl, dir) => PLACES.filter(q => q.side === pl.side && (dir > 0 ? q.lo > pl.hi : q.hi < pl.lo)).sort((a, b) => dir * (a.lo - b.lo))[0];
-const goes = dir => { const q = view === 'place' && !ended && cleanAt(place) && nextTo(place, dir); return q && !cleanAt(q) ? q : null; };
+const goes = dir => { const q = view === 'place' && !ended && cleanAt(place) && (drill ? PLACES.filter(q => q.side === place.side && !cleanAt(q) && (dir > 0 ? q.lo > place.hi : q.hi < place.lo)).sort((a, b) => dir * (a.lo - b.lo))[0] : nextTo(place, dir)); return q && !cleanAt(q) ? q : null; };
 // when a group of teeth is clean, a light runs once across the picture with a soft chime, so you know you can stop here
 function gleam() { const g = $('gleam'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); tone(660, 990, .22, .12); }
 const toolHasWork = () => { const mine = here(); return kind === 'scaler' ? mine.some(c => c.state === 1) : kind === 'polisher' ? mine.some(c => c.state === 2) : kind === 'spray' ? crumbs.some(k => k.pl === place) : mine.some(c => c.state === 0); };
@@ -629,15 +676,15 @@ function needTool() {
 // where up and down are swapped: that is the thing this game is named after, and it is better found than told. A new tool pulses
 // until you pick it up, and the tool with work pulses when you used the wrong one or have got nowhere for a few seconds.
 function coach() {
-  let t = '', show = ''; const first = learning(), les = inLesson(), now = performance.now();
-  if (ended || intro) t = '';
+  let t = '', show = ''; const first = learning() || !!drill, les = inLesson(), now = performance.now();
+  if (ended || intro || drill) t = '';
   else if (view === 'over') t = first || seen.size ? ''
     : visit > 1 ? 'Six months later. ' + (lastTold ? 'The patient says: "' + SAID[hist[visit - 2].did] + '" ' : '') + (sore.length ? 'Why might the gum be sore in places?' : 'Does the mouth agree?')
     : caseOf(patient) && caseOf(patient).ask ? '\u201c' + caseOf(patient).says + '\u201d ' + caseOf(patient).ask
     : patient > 1 ? 'A new patient. What do you see in this mouth?' : '';
   say('hint', t);
   const want = view !== 'place' || ended ? '' : les && lesson.fresh ? lesson.fresh : now < wrongUntil ? wrongWant : cleanAt(place) ? (goes(-1) || goes(1) ? '' : 'back') : nudged ? needTool() : '';
-  for (const b of document.querySelectorAll('#tools [data-tool]')) { b.classList.toggle('want', b.dataset.tool === want); b.hidden = les && !lesson.have.has(b.dataset.tool); }
+  for (const b of document.querySelectorAll('#tools [data-tool]')) { b.classList.toggle('want', b.dataset.tool === want); b.hidden = les && !lesson.have.has(b.dataset.tool) || !!drill && b.dataset.tool !== drill.tool; }
   $('back').classList.toggle('want', want === 'back');
   // during the first visit a faint ring shows each move for your thumb until you have made it once. In the mirror its up and down are swapped.
   if (first && view === 'place' && !ended) { const mine = here();
@@ -645,25 +692,26 @@ function coach() {
       : kind === 'spray' && !did.rinse && crumbs.some(k => k.pl === place) ? 'sweep' : kind === 'probe' && !did.probe && red.some(z => z.pl === place && z.c.state === 0) ? 'sweep' : ''; }
   $('ghost').dataset.show = pid === null && show && nudged ? show + (show !== 'sweep' && place.side === 0 ? '-in' : '') : '';
   // on the whole mouth of the first visit the circles with work pulse until you have picked one, and Finish pulses once every circle shows a tick
-  marks.forEach(b => b.classList.toggle('first', first && view === 'over' && !ended && !asking && seen.size < 2 && b.classList.contains('work')));
+  marks.forEach(b => b.classList.toggle('first', first && !drill && view === 'over' && !ended && !asking && seen.size < 2 && b.classList.contains('work')));
   $('finish').classList.toggle('want', first && view === 'over' && !ended && PLACES.every(pl => !redHere(pl) && !open(pl) && !crumbs.some(q => q.pl === pl)));
 }
 function hud() {
   lessonAdvance();
-  const n = place ? open(place) : 0, cr = !!place && crumbs.some(k => k.pl === place);
-  say('where', view === 'over' ? nameOf(patient) + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (n ? ' \u00b7 ' + n + ' to do' : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
-  $('nicks').hidden = true; $('home').hidden = intro || view !== 'over' || ended; $('clock').hidden = calm || intro || ended;
+  const n = place ? todo(place) : 0, cr = !!place && crumbs.some(k => k.pl === place);
+  say('where', view === 'over' ? nameOf(patient) + (visit > 1 ? ' \u00b7 visit ' + visit : '') : place.short + (n ? ' \u00b7 ' + n + (drill && drill.deep ? ' to find' : ' to do') : cr ? ' \u00b7 rinse' : cleanAt(place) ? ' \u00b7 clean' : ''));
+  $('nicks').hidden = true; $('home').hidden = intro || view !== 'over' || ended; $('clock').hidden = calm || intro || ended || !!drill;
   if (view === 'place' && !ended) { const ok = cleanAt(place); if (ok && !place.done) gleam(); place.done = ok; }
   $('goL').hidden = !goes(-1); $('goR').hidden = !goes(1);
-  { const show = patient > 1 && view === 'over' && !ended && !intro && !asking, lines = formLines(); $('form').hidden = !show;
+  { const show = patient > 1 && !drill && view === 'over' && !ended && !intro && !asking, lines = formLines(); $('form').hidden = !show;
     if (show) { say('formSays', lines.length ? lines.map(l => '\u201c' + l + '\u201d').join(' ') : '\u201cNothing hurts and nothing bleeds.\u201d'); say('formDo', lines.length ? 'The gum looks fine there. Which tool could tell you more?' : 'So what else could show you where to look?'); } }
-  $('tools').hidden = view !== 'place' || ended; $('finish').hidden = intro || view !== 'over' || ended || !seen.size; $('marks').hidden = intro || view !== 'over' || (ended && !asking);
+  $('tools').hidden = view !== 'place' || ended; $('finish').hidden = !!drill || intro || view !== 'over' || ended || !seen.size; $('marks').hidden = intro || view !== 'over' || (ended && !asking);
   for (const b of document.querySelectorAll('#tools [data-tool]')) { b.setAttribute('aria-pressed', String(!swap && b.dataset.tool === kind)); b.classList.toggle('taking', swap > 0 && b.dataset.tool === swapTo); if (b.dataset.tool === 'probe') { const ok = !!place && place.checked && here().some(c => c.deep); b.classList.toggle('ok', ok); b.setAttribute('aria-label', ok ? 'Probe, found what was hiding here' : 'Probe'); } }
-  PLACES.forEach((pl, i) => { const b = marks[i], k = open(pl), cr = crumbs.some(q => q.pl === pl), was = !redHere(pl); b.className = 'mark' + (k || cr ? ' work' : was ? ' clear' : '');  // a tick needs it all: gum checked from end to end, nothing left that you know of, and rinsed
+  PLACES.forEach((pl, i) => { const b = marks[i], k = todo(pl), cr = crumbs.some(q => q.pl === pl), was = !redHere(pl); b.hidden = !!task && !task.at.includes(i); b.className = 'mark' + (k || cr ? ' work' : was ? ' clear' : '');  // a tick needs it all: gum checked from end to end, nothing left that you know of, and rinsed
     b.innerHTML = k ? String(k) : cr ? '<svg viewBox="0 0 24 24"><path d="M12 4c3 4 5 6.5 5 9.5a5 5 0 0 1-10 0C7 10.5 9 8 12 4z"/></svg>' : was ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '?';
     b.setAttribute('aria-label', pl.name + (k ? ', ' + k + ' to do' : cr ? ', needs a rinse' : was ? ', checked and clean' : ', red gum to check')); });
   // while you choose the advice, each marker shows how many pieces its place had at the start
   if (asking) PLACES.forEach((pl, i) => { const n = chips.filter(c => c.pl === pl).length; marks[i].className = 'mark work'; marks[i].innerHTML = String(n); marks[i].setAttribute('aria-label', pl.name + ', ' + n + ' pieces at the start'); });
+  if (drill && !intro && !ended && !roundDone && PLACES.every(cleanAt)) { roundDone = true; setTimeout(endRound, 1100); }
   coach();
 }
 // Changing tools takes a moment, as it does at the chair: you put one down and pick the next one up. For that moment your hand is empty and the booked
@@ -696,7 +744,7 @@ function reset() {
   layChips(patient, visit); fog = 0; lessonReset(); $('report').hidden = false; $('advice').hidden = true; $('file').hidden = true; asking = false; hist[visit - 1] = { arrived: chips.length };
   if (!intro) keep();  // the file is kept, so a patient can be picked up again at the start of the visit they are on. Not while you only look through the waiting room.
   $('home').dataset.sure = ''; swaps = 0; swap = 0; swapTo = '';
-  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = 'scaler'; view = 'over'; spin = 0; lean = LEAN0; place = null; glassIn = inHand = 0; toolT = 1; rig.visible = false; tool.visible = false;
+  for (const pl of PLACES) { pl.checked = !chips.some(c => c.pl === pl && c.state === 0); pl.swept = 0; pl.said = false; pl.done = false; } nicks = 0; extra = 0; booked = bookedFor(); tLeft = booked; clearTimeout(cardTimer); running = false; ended = false; seen.clear(); kind = drill ? drill.tool : 'scaler'; roundDone = false; $('round').hidden = true; view = 'over'; spin = 0; lean = LEAN0; place = null; glassIn = inHand = 0; toolT = 1; rig.visible = false; tool.visible = false;
   $('done').hidden = true; $('clock').classList.remove('low'); say('clock', clockText(tLeft)); hud();
 }
 
@@ -736,7 +784,7 @@ function step(dx, dy) {
   if (kind === 'probe') {
     for (const c of here()) if (c.state === 0 && Math.abs(tip.s - c.s) < c.r + TUNE.reach && Math.abs(tip.y - c.y) < c.r + TUNE.reach) {
       c.state = 1; c.mesh.visible = true; c.pop = 0; buzz(18); tone(880, 1320, .07, .18); did.probe = true;
-      place.checked = !here().some(q => q.state === 0); place.said = place.checked; toast(place.checked ? 'Found it. Which tool takes it off?' : 'Found one. Is that all of it?', 1800); hud(); }
+      place.checked = !here().some(q => q.state === 0); place.said = place.checked; toast(place.checked ? drill ? 'That was all of it here.' : 'Found it. Which tool takes it off?' : 'Found one. Is that all of it?', 1800); hud(); }
     if (place.checked && over(1)) wrongTool('scaler', went);   // not while you are still searching: then passing over a lump is part of the sweep
     else if (place.checked && !place.said && y1 < gum + 2.2) { place.swept = (place.swept || 0) + Math.abs(dx * upp); if (place.swept > (place.hi - place.lo) * .55) { place.said = true; toast('Nothing is hiding here.', 1600); } }
   } else if (kind === 'scaler') {
@@ -750,12 +798,12 @@ function step(dx, dy) {
     if (held) { const c = held; c.low = Math.min(c.low, tip.y); const k = (tip.y - c.low) / (TUNE.pull * c.r); c.mesh.position.copy(c.home); c.mesh.position.y += Math.max(0, k) * .5 * c.r;
       // a thick ledge gives up its top first: it gets thinner and paler, and you have to get under it once more
       if (k >= 1 && c.layers > 1) { c.layers--; c.hooked = false; c.mesh.material = dye; c.mesh.position.copy(c.home); grow(c); c.pop = .7; scrape(); buzz(14); did.scrape = true; const a = arch(c.s);
-        for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6);
+        if (!drill) for (let i = 0; i < 2; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6);
           bit(place, cs, cy, c.r); }
         if (!did.thick) { did.thick = true; toast('Only the top came off. What is left of it?', 2200); } hud(); }
-      else if (k >= 1) { c.state = 2; c.hooked = false; c.mesh.material = grit; film(c, 1); c.stain.visible = true; const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
-        for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6); bit(place, cs, cy, c.r); }
-        if (sd === 0) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty. What would clear it?', 2200); } }
+      else if (k >= 1) { c.state = drill ? 3 : 2; c.hooked = false; c.mesh.material = grit; if (!drill) { film(c, 1); c.stain.visible = true; } const a = arch(c.s), out = sd ? 1 : -1; c.vel = V(out * a.nx * 9 + (Math.random() - .5) * 6, 16, out * a.nz * 9); c.life = 1; flying.push(c); scrape(); buzz(14); did.scrape = true;
+        if (!drill) for (let i = 0; i < 3; i++) { const cs = clamp(c.s + (Math.random() - .5) * 3.4 * c.r, place.lo, place.hi), cy = clamp(c.y + (Math.random() - .3) * 2.6, gumAt(sd, cs) + .3, topAt(sd, cs) - .6); bit(place, cs, cy, c.r); }
+        if (sd === 0 && !drill) { fog = Math.min(.9, fog + TUNE.fogPer); if (fog >= .5 && !did.fog) { did.fog = true; toast('The mirror is getting dirty. What would clear it?', 2200); } }
         hud(); } }
     if (!held && went > 0) { const on = here().find(c => c.state === 1 && Math.abs(tip.s - c.s) < c.r * 1.15 && Math.abs(tip.y - c.y) < c.r * 1.05); if (on && !(on.shake > 0)) { on.shake = .32; tone(430, 350, .03, .06); } }
     if (!held && !over(1)) { if (over(2)) wrongTool('polisher', went); else if (onGrit()) wrongTool('spray', went); }
@@ -773,8 +821,18 @@ function step(dx, dy) {
       if (k >= 1) { c.state = 3; c.stain.visible = false; glint(onSurface(c.pl.side, c.s, c.y, .5)); buzz(10); tone(660, 990, .09, .15); did.polish = true; hud(); } }
   }
 }
+function closeUp() { unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing(); }
+// the end of a practice round: what you did, and what the next round asks for. No points: a skill has four steps, and you can only go up.
+function endRound() {
+  if (!drill || ended || intro || !roundDone) return; const p = patient, sk = { ...skillOf(p) }, sec = booked - tLeft, steady = nicks <= 1, n = chips.length; closeUp(); delete kept[p]; kept.open = 0; writeKept();
+  const was = sk.lv; sk.n++; if (steady) sk.lv = Math.min(3, sk.lv + 1); skills[p] = sk; try { localStorage.setItem('mirrorhand.skills', JSON.stringify(skills)); } catch (e) {} throwLuck(p);
+  say('roundHead', drill.deep ? 'You found all ' + n + '.' : 'All ' + n + ' are off.');
+  say('roundSum', (nicks === 0 ? 'You never touched the gum.' : nicks === 1 ? 'You touched the gum once.' : 'You touched the gum ' + nicks + ' times.') + ' It took ' + (sec < 90 ? Math.max(1, Math.round(sec)) + (Math.round(sec) < 2 ? ' second.' : ' seconds.') : clockText(sec) + ' minutes.'));
+  say('roundNext', steady ? sk.lv > was ? drill.grow[sk.lv] : 'Your hand is still sure.' : drill.tip);
+  $('report').hidden = true; $('round').hidden = false; tone(520, 780, .25, .25); hud(); cardTimer = setTimeout(() => { $('done').hidden = false; if (steady && !CALMER.matches) spinAt += 2 * Math.PI; }, 900);
+}
 function end(timeUp, again) {   // again: this visit was already over when the page was closed, so it is shown once more and not counted twice
-  if (ended) return; outOfTime = !!timeUp; clockWaits = false; unhook(); hissOff(); lessonOver(); ended = true; running = false; spin = spinAt = spinV = 0; lean = LEAN1; $('finger').hidden = true; view = 'over'; place = null; rig.visible = false; tool.visible = false; swing();
+  if (ended) return; outOfTime = !!timeUp; clockWaits = false; closeUp();
   const total = chips.length, off = chips.filter(c => c.state >= 2).length, pol = chips.filter(c => c.state === 3).length, hid = chips.filter(c => c.state === 0).length, stuck = chips.filter(c => c.state === 1).length;
   for (const c of chips) if (c.state < 2) { c.mesh.visible = true; c.mesh.material = dyeHot; grow(c, 1.3); c.pop = 0; }  // what is still on the teeth shows itself now, larger than life
   const unr = PLACES.filter(pl => crumbs.some(k => k.pl === pl)).length, clean = Math.max(0, Math.round(100 * (pol + .75 * (off - pol)) / Math.max(1, total)) - TUNE.nickCost * (nicks + extra) - 2 * unr), before = last;
@@ -810,9 +868,11 @@ function end(timeUp, again) {   // again: this visit was already over when the p
       : touched ? 'One touch of the gum. Come at the lump from the side of the tooth, and pull up.'
       : swaps > 7 * seen.size + 4 ? 'You changed tools ' + swaps + ' times, which is about ' + clockText(swaps * TUNE.swap) + ' with an empty hand. One job on a whole group of teeth before you change saves most of that: scale it all, rinse, then polish.'
       : visit < VISITS && has('crowd') ? 'Nothing left on, and the gum untouched. Look at the front teeth once more: where they overlap, a brush slides over the top. What gets in between?'
-      : visit < VISITS ? 'Nothing left on, and the gum untouched. What you tell the patient now decides how this mouth looks in six months.' : 'Nothing left on, and the gum untouched.');
+      : visit < VISITS && patient !== DAY ? 'Nothing left on, and the gum untouched. What you tell the patient now decides how this mouth looks in six months.' : 'Nothing left on, and the gum untouched.');
     $('trend').innerHTML = log.length > 1 ? '<span>Your last visits, % clean</span>' + log.map(o => '<i style="height:' + Math.max(3, Math.round(o.c * .42)) + 'px"><b>' + o.c + '</b></i>').join('') : ''; }
-  say('again', visit < VISITS ? 'Give advice' : 'Patient file');
+  if (patient === DAY) { const was = days[today.day], top = Math.max(clean, was === undefined ? 0 : was); if (was !== undefined && !again) say('best', 'Your best on this mouth today is ' + top + '%.');
+    if (!again) { days[today.day] = top; for (const d of Object.keys(days).sort().slice(0, -60)) delete days[d]; try { localStorage.setItem('mirrorhand.days', JSON.stringify(days)); } catch (e) {} } }
+  say('again', patient === DAY ? 'Back to the patients' : visit < VISITS ? 'Give advice' : 'Patient file');
   tone(520, 780, .25, .25); hud(); saveNow(); cardTimer = setTimeout(() => { $('done').hidden = false; if (shines && !CALMER.matches) spinAt += 2 * Math.PI; }, again ? 150 : 1300);   // a clean mouth turns round once, so you see all of what you did
 }
 
@@ -827,7 +887,7 @@ addEventListener('pointerdown', e => { if (e.target.closest('button') || !$('ask
 addEventListener('pointermove', e => { if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; if (Math.hypot(lx - sx, ly - sy) > 14) strayed = true;   // a finger that went out and came back was a swipe, not a tap
   if (view === 'place' && !ended) { showFinger(e); move(dx, dy); } else if (intro) { spin -= dx * .006; spinV = 0; } else if (tk >= 1) { spin -= dx * .008; lean = clamp(lean + dy * .005, .4, 1.35); } });  // leaned in you steer the tool; on the whole mouth you turn it
 const lift = e => { if (e.pointerId === pid) { pid = null; finger.hidden = true; hissOff(); if (ended) { spinAt = spin; spinV = 0; }
-  if (intro && e.type === 'pointerup' && !strayed && performance.now() > deafTill && !e.target.closest('#progress, #ask, button') && onMouth(e)) callIn();
+  if (intro && e.type === 'pointerup' && !strayed && performance.now() > deafTill && !e.target.closest('#progress, #practice, #ask, button') && onMouth(e)) callIn();
   else if (intro && Math.abs(lx - sx) > 44) { const d = lx < sx ? 1 : -1; pick(sel + d, d); tone(520, 640, .06, .06); } coach(); } };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
@@ -838,15 +898,16 @@ $('finish').addEventListener('click', () => { wake(); const n = PLACES.filter(pl
   if (!n) return end(false); ask('Finish this visit?', 'You can still see something to do in ' + (n === 1 ? 'one place' : n + ' places') + '. Once it is finished, ' + firstOf(patient) + ' goes home.', 'Keep cleaning', 'Finish visit', () => end(false)); });
 // After a visit the card turns into the advice choice, and the mouth shows once more where all the tartar sat at the start.
 // After the third visit it turns into the patient file: how the mouth changed, what you said each time, and what this patient was like.
+const HEALTHY = .33;   // a mouth is healthy when no more than a third of the tartar is back at the third visit. Three careful visits with the right advice end at .11 to .30, whatever mouth was thrown; and the weak spot has to be helped too: with two pieces of advice that miss it, tartar keeps coming back there
 const SAID = ['To be honest, I forgot.', 'I did it on some days.', 'I did what you said, every day.'], DID = ['They forgot.', 'They did it on some days.', 'They did it every day.'];
 const LISTEN = ['This patient forgets the first time, and does half when told twice.', 'This patient does half of what you say, and all of it when told twice.', 'This patient does what you say.'];
-$('again').addEventListener('click', () => { wake(); $('report').hidden = true;
+$('again').addEventListener('click', () => { wake(); if (patient === DAY) { home(); dropKept(DAY); return startScreen(); } $('report').hidden = true;
   if (visit >= VISITS) { const a = hist[0].arrived, z = hist[VISITS - 1].arrived, undone = hist[VISITS - 1].clean < 80;   // a mouth only counts as healthy if you also finished the last cleaning
-    const outcome = z <= a * .27 && !undone ? 2 : z < a * .6 ? 1 : 0;
+    const spot = care[weak] > 0, outcome = z <= a * HEALTHY && !undone && spot ? 2 : z < a * .6 ? 1 : 0;
     say('fileHead', outcome === 2 ? 'A healthy mouth.' : outcome ? 'Better, but not there yet.' : 'No better than before.');
-    say('fileSum', nameOf(patient) + ' came in with ' + a + ' lumps of tartar. At the last visit there were ' + z + '.' + (undone && z <= a * .27 ? ' You left that last cleaning unfinished.' : ''));
+    say('fileSum', nameOf(patient) + ' came in with ' + a + ' lumps of tartar. At the last visit there were ' + z + '.' + (undone && z <= a * HEALTHY ? ' You left that last cleaning unfinished.' : z <= a * HEALTHY && !spot ? ' It keeps coming back in one place, ' + SPOT[weak] + '.' : ''));
     $('fileVisits').innerHTML = hist.map((h, i) => '<li>Visit ' + (i + 1) + ': clean ' + h.clean + '%' + (h.sec ? ' in ' + clockText(h.sec) : '') + '.' + (h.told ? ' You said: ' + TOLD[h.told] + '. ' + DID[h.did] : '') + '</li>').join('');
-    say('fileTruth', 'The weak spot was ' + SPOT[weak] + '. ' + LISTEN[listens]);
+    say('fileTruth', (z <= a * HEALTHY && !undone && !spot ? '' : 'The weak spot was ' + SPOT[weak] + '. ') + LISTEN[listens]);
     record[patient - 1] = Math.max(seenThrough(record[patient - 1]) ? record[patient - 1] : 0, outcome); for (let i = 0; i < record.length; i++) if (record[i] === undefined) record[i] = null;
     dropKept(patient); keep(); files[patient] = { closed: true, left: last.left }; try { localStorage.setItem('mirrorhand.files', JSON.stringify(files)); } catch (e) {}
     const h = healthy(), nr = nextRank(h), all = h === CASES.length;
@@ -887,6 +948,7 @@ new ResizeObserver(() => { if (intro) introFit(); }).observe(stage);
 new ResizeObserver(() => { if (ended && !intro) { introFit(); swing(.7); } }).observe(document.querySelector('#done .card'));
 function startScreen() {
   const h = healthy(), c = caseOf(sel), o = record[sel - 1], can = canPlay(sel), lv = isLive(sel), m = mid(sel) || lv, done = seenThrough(o), on = played(), first = firstOf(sel), closed = files[sel] && files[sel].closed;
+  $('more').hidden = !on; { const d = days[dayNow()]; say('toDay', dayOpen() ? 'Go on with today\u2019s mouth' : d === undefined ? 'Mouth of the day' : 'Mouth of the day: ' + d + '%'); }
   $('lead').hidden = on; $('seeProgress').hidden = !on; say('seeProgress', h ? h + ' of ' + CASES.length + ' healthy' : 'Your progress');
   say('whoName', c.who + ', ' + c.age); say('whoSays', '\u201c' + c.says + '\u201d'); say('whoAbout', c.about);
   // one line on where this patient stands and how long the visit is booked for. What the mouth looks like is on the screen, so it is not said again.
@@ -910,19 +972,30 @@ function progress() {
   const z = [0, 0, 0, 0]; let g = 0; for (const v of visits) { g += v.g || 0; (v.z || []).forEach((k, i) => z[i] += k); }
   const left = z[0] + z[1] + z[2] + z[3], top = z.indexOf(Math.max(...z)), where = ['between the teeth', 'behind the lower front teeth', 'on the back teeth', 'on the outer faces of the teeth'];
   L.push(!n ? '' : (left ? 'Of the ' + left + (left === 1 ? ' lump' : ' lumps') + ' left on, ' + (z[top] === left ? 'all' : z[top]) + ' sat ' + where[top] + '.' : 'You have not left a single lump on.') + ' ' + (g ? 'The gum was touched ' + g + (g === 1 ? ' time.' : ' times.') : 'You never touched the gum.'));
+  { const p = Object.keys(DRILLS).filter(p => skills[p]); L.push(p.length ? 'Practice: ' + p.map(p => DRILLS[p].name.toLowerCase() + ', ' + LEVELS[skillOf(p).lv].toLowerCase() + ' after ' + skillOf(p).n + (skillOf(p).n === 1 ? ' round' : ' rounds')).join('; ') + '.' : ''); }
   const who = CASES.map((c, i) => { const mine = visits.filter(v => v.p === i + 1).slice(-VISITS), o = record[i]; if (!mine.length) return null;
     return [c.who, mine.map(v => 'visit ' + v.v + ': ' + v.c + '%').join(', ') + (o === 2 ? '. Healthy.' : mid(i + 1) ? '. Visit ' + files[i + 1].visit + ' is next.' : o === 1 ? '. Better, not healthy yet.' : o === 0 ? '. No better yet.' : '.')]; }).filter(Boolean);
   return { L, who, bars: visits.slice(-12).map(v => v.c) };
 }
-$('seeProgress').addEventListener('click', () => { wake(); const p = progress(); say('progSum', p.L[0]); say('progTime', p.L[1]); say('progSlip', p.L[2]); say('progCopy', 'Copy as text');
+$('seeProgress').addEventListener('click', () => { wake(); const p = progress(); say('progSum', p.L[0]); say('progTime', p.L[1]); say('progSlip', p.L[2]); say('progSkill', p.L[3]); say('progCopy', 'Copy as text');
   $('progBars').innerHTML = p.bars.length > 1 ? p.bars.map(c => '<i style="height:' + Math.max(3, Math.round(c * .52)) + 'px"><b>' + c + '</b></i>').join('') : '';
   $('progWho').innerHTML = p.who.map(w => '<li><b>' + w[0] + '</b><span>' + w[1].replace(/^v/, 'V') + '</span></li>').join(''); $('progress').hidden = false; });
 $('progBack').addEventListener('click', () => { $('progress').hidden = true; });
 $('progCopy').addEventListener('click', () => { const p = progress(), text = ['Mirror Hand, my progress', ...p.L.filter(Boolean), ...p.who.map(w => w[0] + ', ' + w[1]), 'These are the game\u2019s own numbers. They are not a grade.'].join('\n');
   const done = ok => say('progCopy', ok ? 'Copied' : 'Could not copy here'); try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); } });
-function begin() { if (!intro || !canPlay(sel)) return; const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; newPatient(patient); }
+function begin() { if (!intro || !canPlay(sel)) return; const k = isLive(patient) ? kept[patient] : null; if (files[patient] && files[patient].closed) { delete files[patient]; throwLuck(patient); newPatient(patient); }
   intro = false; document.body.classList.remove('intro'); $('start').hidden = true; spin = spinAt = spinV = 0; lean = LEAN0; trayT = 0; keep(); swing(1.25); hud(); if (k) { clockWaits = true; if (k.done) return end(k.up, true); if (k.place >= 0) enter(PLACES[k.place], 0, k.s); saveNow(); return; } saveNow();
-  if (learning() && !seen.size) enter(PLACES[0]); }   // the very first game opens straight on the front teeth: one lump, one tool
+  if (learning() && !seen.size) enter(PLACES[0]); else if (drill) startRound(); }   // the very first game opens straight on the front teeth: one lump, one tool
+function startRound() { enter(PLACES[task.at[0]]); toast(task.ask, 2800); saveNow(); }
+// from the start screen straight into a round, or into the mouth of the day; one you left in the middle goes on where it was
+const dayOpen = () => isLive(DAY) && !kept[DAY].done && lucks.day === dayNow();
+function call(p) { if (!intro) return; if (p === DAY) { const d = dayNow(); if (!dayOpen()) { lucks.day = d; lucks[DAY] = -d; setDay(d); dropKept(DAY); } } else if (!isLive(p)) throwLuck(p);
+  $('practice').hidden = true; sel = p; seat(p); callIn(); }
+$('toDay').addEventListener('click', () => { wake(); call(DAY); });
+function practice() { $('pracList').innerHTML = Object.keys(DRILLS).map(p => '<button type="button" data-round="' + p + '"><b>' + DRILLS[p].name + '</b><i>' + (isLive(p) ? 'Not finished' : skills[p] ? LEVELS[skillOf(p).lv] : 'New') + '</i><span>' + DRILLS[p].about + '</span></button>').join('');
+  $('pracList').querySelectorAll('button').forEach(b => b.addEventListener('click', () => { wake(); call(+b.dataset.round); })); $('practice').hidden = false; }
+$('toPractice').addEventListener('click', () => { wake(); practice(); }); $('pracBack').addEventListener('click', () => { $('practice').hidden = true; });
+$('roundMore').addEventListener('click', () => { wake(); newPatient(patient); startRound(); }); $('roundBack').addEventListener('click', () => { wake(); home(); practice(); });
 // you tap the mouth, or the button, and the view moves down to it
 const finger3 = new T.Raycaster(), onMouth = e => { const b = stage.getBoundingClientRect(); finger3.setFromCamera({ x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }, cam); return finger3.intersectObjects(Object.keys(made).filter(k => /^(tooth|gum|base)/.test(k) && made[k].visible).map(k => made[k]), false).length > 0; };
 function callIn() { if (!intro || !canPlay(sel)) return; tone(420, 640, .16, .05); tryBetter(); begin(); deaf(600); }   // a slow second tap must not land on a marker that has only just come up
@@ -934,20 +1007,20 @@ let askDo = null;
 function ask(head, text, stay, go, act) { unhook(); hissOff(); $('toast').classList.remove('on'); say('askHead', head); say('askText', text); say('askStay', stay); say('askGo', go); askDo = act; document.body.classList.add('asking'); $('ask').hidden = false; }
 function unask() { $('ask').hidden = true; document.body.classList.remove('asking'); askDo = null; }
 $('askStay').addEventListener('click', () => { wake(); unask(); }); $('askGo').addEventListener('click', () => { wake(); const act = askDo; unask(); if (act) act(); });
-function stopHere() { if (ended) return home(); ask('Stop here for now?', firstOf(patient) + ' waits for you. Everything stays exactly as it is, and the clock stops too.', 'Keep cleaning', 'Back to the patients', home); }
+function stopHere() { if (ended) return home(); ask('Stop here for now?', capital(firstOf(patient)) + ' waits for you. Everything stays exactly as it is' + (drill ? '.' : ', and the clock stops too.'), drill ? 'Keep going' : 'Keep cleaning', 'Back to the patients', home); }
 // A second tap straight after the first is the same tap. Many people tap twice, and the second one used to land on whatever had just come up under the finger.
 let deafTill = 0; const deaf = ms => { deafTill = Math.max(deafTill, performance.now() + ms); };
 document.addEventListener('click', e => { if (!e.isTrusted) return; if (performance.now() < deafTill) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (e.target.closest('button')) deaf(400); }, true);
-{ const came = new MutationObserver(list => { if (list.some(q => q.oldValue !== null && !q.target.hidden)) deaf(750); }); for (const id of ['done', 'advice', 'file', 'start', 'progress', 'ask']) came.observe($(id), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true }); }   // and while a new page has only just come up, nothing on it can be hit yet
+{ const came = new MutationObserver(list => { if (list.some(q => q.oldValue !== null && !q.target.hidden)) deaf(750); }); for (const id of ['done', 'advice', 'file', 'start', 'progress', 'practice', 'ask']) came.observe($(id), { attributes: true, attributeFilter: ['hidden'], attributeOldValue: true }); }   // and while a new page has only just come up, nothing on it can be hit yet
 // The phone's own way back (a swipe from the edge, or the back button) asks as well, and does not throw the page away. Only on the patients' screen does a second one close the game.
 const armBack = () => { try { if (!history.state || !history.state.inside) history.pushState({ inside: true }, ''); } catch (e) {} };
 addEventListener('pointerup', armBack); addEventListener('click', armBack);
-addEventListener('popstate', () => { if (!$('progress').hidden) { $('progress').hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
+addEventListener('popstate', () => { for (const id of ['progress', 'practice']) if (!$(id).hidden) { $(id).hidden = true; return; } if (intro) return toast('Once more closes the game. Your patients are kept.', 3200); if (ended) return; if ($('ask').hidden) stopHere(); });
 addEventListener('keydown', e => { if (intro && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const d = e.key === 'ArrowLeft' ? -1 : 1; pick(sel + d, d); } });
 $('sharp').addEventListener('click', () => { slim = 1; ceiling = 2; quality(2); keepLevel(); qHold = performance.now() + 2500; gaps = []; startScreen(); });
 $('calm').addEventListener('click', () => { calm = !calm; try { localStorage.setItem('mirrorhand.calm', calm ? '1' : '0'); } catch (e) {} startScreen(); });
 $('wipe').addEventListener('click', () => ask('Erase everything?', 'All your patients, their visits and your progress would be gone. This cannot be undone.', 'Keep everything', 'Erase it all', () => {
-  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; kept = {}; $('progress').hidden = true; pick(1); }));
+  try { for (const k of ['file', 'files', 'record', 'clean', 'log', 'book', 'now', 'luck', 'skills', 'days']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; log = []; visits = []; kept = {}; skills = {}; days = {}; for (const k in lucks) delete lucks[k]; throwAll(); $('progress').hidden = true; pick(1); }));
 document.querySelectorAll('[data-advice]').forEach(b => b.addEventListener('click', () => advise(b.dataset.advice)));
 
 // ---- every frame
@@ -956,7 +1029,7 @@ function frame(now) {
   const dt = Math.max(0, Math.min(.05, (now - prev) / 1000)), w = stage.clientWidth, h = stage.clientHeight; prev = now;
   // the booked time runs from the first place you lean in on; in the very first visit only once the first teeth are done
   if (!intro && now - keptAt > 1500) { keptAt = now; saveNow(); }
-  if (running && !clockWaits && $('ask').hidden && !ended && !intro && !calm && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
+  if (running && !clockWaits && $('ask').hidden && !ended && !intro && (drill || !calm) && !(learning() && !taught)) { const was = tLeft; tLeft -= dt; if (Math.ceil(tLeft) !== Math.ceil(was)) { say('clock', clockText(tLeft)); if (was > 30 && tLeft <= 30) { $('clock').classList.add('low'); tone(440, 330, .18, .1); } } if (tLeft <= 0) end(true); }
   // where you look: the whole mouth, or leaned in on a place. Leaned in, the view slides along when the tip nears the edge.
   if (view === 'place') { const band = place.span * .2, want = clamp(tip.s > sc + band ? tip.s - band : tip.s < sc - band ? tip.s + band : sc, place.lo + 9, place.hi - 9); scV += ((want - sc) * 49 - scV * 14) * dt; sc += scV * dt; poseFor(place, sc, goal); upp = goal.upp; }
   else { if ((intro || ended) && pid === null) { const want = spinAt + (CALMER.matches ? 0 : .34 * Math.sin(now / 2600)); spinV += ((want - spin) * (ended ? 5 : 22) - spinV * (ended ? 4.4 : 9)) * dt; spin += spinV * dt; } overPose(goal); }   // on the start screen the model sways a little, so you see that it is a thing and not a picture
@@ -1047,12 +1120,12 @@ function loop(now) { requestAnimationFrame(loop); const gap = now - shown; if (g
 if (Q < 2) quality(Q);
 // A phone prepares a tool, a light or a surface when it is drawn for the first time, and that can take half a second. So everything is drawn once now, behind the loading line.
 { const off = [rig, tool, ...Object.values(shapes)].filter(o => !o.visible); for (const o of off) o.visible = true; const four = beadGeo.clone(); four.setAttribute('color', new T.BufferAttribute(new Float32Array(four.attributes.position.count * 4).fill(.5), 4)); const lot = [dye, dyeDeep, dyeHot, stainMat, grit, bloodMat].map(m => add(m === grit || m === bloodMat ? beadGeo : four, m)); overPose(goal); cam.position.copy(goal.pos); cam.lookAt(goal.tgt); cam.updateMatrixWorld(); place = PLACES[1]; rig.position.copy(goal.tgt); const was = intro; intro = false; draw(); intro = was; place = null; for (const o of off) o.visible = false; for (const m of lot) scene.remove(m); }
-sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
+setDay(lucks.day || dayNow()); throwAll(); sel = played() ? nextUp() : 1; seat(sel); startScreen(); overPose(goal); cur.pos.copy(goal.pos); cur.tgt.copy(goal.tgt); tk = 1; requestAnimationFrame(loop);
 // the page was closed in the middle of a visit, on purpose or not: you are back at the same teeth, with the same tool
-if (kept.open && isLive(kept.open)) { const p = kept.open; pick(p); begin(); if (!ended) toast(firstOf(p) + ' is still in the chair. Everything is as you left it.', 4200); }
+if (kept.open && isLive(kept.open)) { const p = kept.open; if (p > CASES.length) { sel = p; seat(p); } else pick(p); begin(); if (!ended) toast(drill ? 'Here you were. Everything is as you left it.' : capital(firstOf(p)) + ' is still in the chair. Everything is as you left it.', 4200); }
 
 // for checking the game by script: what is going on, and ways to go somewhere, pick a tool and move the tip
-window.mirrorHand = { onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n) { unlocked = true; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
+window.mirrorHand = { lucks, call, practice, throwAll, DRILLS, get skills() { return skills; }, set skills(v) { skills = v; }, get days() { return days; }, setDay, get today() { return today; }, get drill() { return drill; }, get task() { return task; }, todo, home, seat, spread, fairMouth, usual: USUAL, lay: (p, v, l) => layMouth(p, v, l), onSurface, callIn, get q() { return Q; }, quality, loop, gl: { r, enamel, gumMat, sun, fill, scene, plaster, bodyMat, tongueMat, upperJaw, soft, made }, cam, tool, rig, draw, get crisp() { return crisp; }, get still() { return still; }, tick(n, ms) { exact = true; sharpness(Q === 2); for (let i = n || 20; i > 0; i--) frame(prev + (ms || 50)); exact = false; still = 0; }, tip, move, advise, gaps: GAPS, start(n, l) { unlocked = true; lucks[n] = l || 0; delete files[n]; if (!intro) home(); kept = {}; pick(n); begin(); }, begin, pick, home, cases: CASES, get sel() { return sel; }, get files() { return files; }, played, get visits() { return visits; }, set visits(v) { visits = v; }, get record() { return record; }, set record(v) { record = v; }, traitOf, startScreen,
   fresh() { try { for (const k of ['file', 'files', 'record', 'now']) localStorage.removeItem('mirrorhand.' + k); } catch (e) {} record = []; files = {}; kept = {}; unlocked = false; if (!intro) home(1); else pick(1); begin(); }, enter: i => enter(PLACES[i]), leave, setTool, takeTool, get swap() { return swap; }, get swaps() { return swaps; }, end, gumAt, topAt, places: PLACES,
   flick(px) { past = 0; flickOk = true; crossed = false; const n = 6; for (let i = 0; i < n; i++) move(0, -px / n * (place.side ? 1 : -1)); const r = crossed; crossed = false; return r; },
   steer(s, y, n) { n = n || 12; flickOk = false; crossed = false; for (let i = n; i > 0; i--) move((s - tip.s) / upp / i, (y - tip.y) / upp / i * (place.side ? -1 : 1)); },
