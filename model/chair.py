@@ -3,7 +3,7 @@
 # Why this exists: the game floated a camera to the best spot in front of every tooth. Nobody who cleans teeth has that.
 # They sit beside or behind somebody who lies down, and look into an open mouth from there. So this makes what is around
 # the teeth: the upper row with its palate, the cheeks, the floor, the tongue, and the lower half of a face.
-# First it was a ring and a cloth without a face. That looked like a hole. So now there is the lower half of a face, smooth like a practice head. Nothing in here is dark.
+# First it was a ring and a cloth without a face. That looked like a hole. So now there is the lower half of a face, and since January 2027 with colours and light taken from photographs: deeper towards the throat, because that is what gives a mouth its depth. Never black.
 #
 # Run it from the game folder:   blender -b --python model/chair.py
 # It writes:  model/chair.glb    up_tooth_00..13, up_gum, palate (in the upper jaw's own space, built like a lower jaw: game.js turns them over)
@@ -56,8 +56,8 @@ def shell(t, k):
 def build_cheek():
     P = Part('cheek', 'cheek'); NT, NK = 120, 54; idx = []
     for j in range(NK + 1):
-        k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(8, -38, pts[0][2])
-        idx.append(P.ring(pts, [light(lerp3((.95, .73, .71), (.92, .64, .63), deep))] * NT, [(i / NT * 9, k * 4) for i in range(NT)]))
+        k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(14, -36, pts[0][2])
+        idx.append(P.ring(pts, [light(lerp3((.95, .70, .69), (.55, .345, .355), deep))] * NT, [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
     face(P, (0, 30, 10)); return P
 
@@ -74,7 +74,7 @@ def build_palate():
                 side = 1 if u > 0 else -1; c = at + bow * a ** 1.5 + .7 * sin(a * 7 + n * 2.1 + side); ridge += tall * exp(-((front - c) / .85) ** 2) * sm(.05, .16, a) * sm(.86, .55, a + .05 * n * (side > 0))
             seam = .42 * exp(-(x / .75) ** 2) * sm(2.0, 7.0, front) + .9 * exp(-((x / 1.5) ** 2 + ((front - 3.6) / 2.2) ** 2))
             pts.append((x, y + ridge + seam, z)); soft = sm(Z0 + 24, Z0 + 4, z)
-            tints.append(light(lerp3(lerp3((.96, .78, .76), (.94, .71, .70), a ** 3), (.93, .67, .66), soft))); uvs.append((x / 14, z / 14))
+            tints.append(light(lerp3(lerp3((.96, .76, .74), (.92, .66, .65), a ** 3), (.66, .38, .37), soft))); uvs.append((x / 14, z / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 60, 10)); return P
@@ -82,15 +82,15 @@ def build_palate():
 
 # ---- the fold where the upper gum goes over into the lip and the cheek. Without it you look past the gum onto the back of the palate as soon as the lip is pulled up.
 # One edge sits in the gum and stays, the other sits in the cheek and goes along with it: how much is written into the second texture number, and game.js reads it there
-def build_fold():
-    P = Part('fold', 'fold'); NU, NV = 120, 16; END = B.SMAX + 1.0; grid = np.array([[shell(tt, kk) for kk in np.linspace(0, .7, 57)] for tt in np.linspace(.04, pi - .04, 161)]).reshape(-1, 3); inner, outer = [], []
+def build_fold(upper=True):
+    P = Part('fold' if upper else 'fold_low', 'fold'); put = M.up if upper else (lambda p: p); rim = np.linspace(.04, pi - .04, 161) + (0 if upper else pi); NU, NV = 120, 16; END = B.SMAX + 1.0; grid = np.array([[shell(tt, kk) for kk in np.linspace(0, .7, 57)] for tt in rim]).reshape(-1, 3); inner, outer = [], []
     for i in range(NU + 1):
-        s = lerp(-END, END, i / NU); x, z, nx, nz = B.arch(s); inner.append(M.up((x + nx * 5.0, 1.6, z + nz * 5.0))); aim = np.array(M.up((x + nx * 15, -1.0, z + nz * 15))); outer.append(grid[((grid - aim) ** 2).sum(1).argmin()])
-    outer = np.array(outer); soft = np.pad(outer, ((6, 6), (0, 0)), 'edge'); outer = np.array([np.average(soft[i:i + 13], axis=0, weights=[exp(-((q - 6) / 3.0) ** 2) for q in range(13)]) for i in range(NU + 1)]); deep = np.array(M.up((0, -1, 0))) - np.array(M.up((0, 0, 0))); idx = []
+        s = lerp(-END, END, i / NU); x, z, nx, nz = B.arch(s); inner.append(put((x + nx * 5.0, 2.2, z + nz * 5.0))); aim = np.array(put((x + nx * 15, -1.0, z + nz * 15))); outer.append(grid[((grid - aim) ** 2).sum(1).argmin()])
+    outer = np.array(outer); soft = np.pad(outer, ((6, 6), (0, 0)), 'edge'); outer = np.array([np.average(soft[i:i + 13], axis=0, weights=[exp(-((q - 6) / 3.0) ** 2) for q in range(13)]) for i in range(NU + 1)]); deep = np.array(put((0, -1, 0))) - np.array(put((0, 0, 0))); idx = []
     for i in range(NU + 1):
         pts, tints = [], []
         for j in range(NV + 1):
-            v = j / NV; pts.append(tuple(np.array(inner[i]) * (1 - v) + outer[i] * v + deep * (3.6 * sin(pi * v ** .7)))); tints.append(light(lerp3((.93, .70, .71), (.95, .73, .71), v)))
+            v = j / NV; pts.append(tuple(np.array(inner[i]) * (1 - v) + outer[i] * v + deep * (3.6 * sin(pi * v ** .7)))); tints.append(light(lerp3((.90, .62, .64), (.93, .62, .62), v)))
         idx.append(P.ring(pts, tints, [(i / NU * 9, j / NV) for j in range(NV + 1)]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NV + 1, closed=False)
     face(P, (0, 30, 60)); return P
@@ -107,7 +107,7 @@ def build_tongue():
             groove = .95 * exp(-((u + .03 * sin(z * .16)) / .13) ** 2) * sm(3, 16, front) * sm(Z0 + 3, Z0 + 20, z)
             wave = .28 * sin(z * .31 + u * 3.1) * (1 - a) + .22 * sin(z * .17 - u * 5.0) + .25 * sin(z * .9) * sm(.72, .95, a) * (1 - sm(.97, 1, a))   # soft, never even; the edge shows where the teeth rest against it
             y = -.6 + high * dome - groove + wave * min(1, dome * 2)
-            pts.append((u * half + lean, y, z)); tints.append(light(lerp3((.92, .64, .64), lerp3((.95, .72, .71), (.95, .75, .73), sm(.1, .6, 1 - a)), dome ** 1.6))); uvs.append((z / 14, u * half / 14))
+            pts.append((u * half + lean, y, z)); tints.append(light(tuple(v * lerp(1, .66, sm(0, -36, z)) * (1 - .14 * exp(-((u + .03 * sin(z * .16)) / .07) ** 2) * sm(3, 16, front)) for v in lerp3((.84, .50, .52), lerp3((.93, .66, .66), (.95, .74, .72), sm(.1, .6, 1 - a)), dome ** 1.6)))); uvs.append((z / 14, u * half / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 200, 0)); return P
@@ -156,8 +156,8 @@ def skin(x, y):
 
 def tone(x, y):
     """The colour of the skin: warmer where blood runs close under it, and never quite the same twice."""
-    a = abs(x); base = (.835, .572, .472); rosy = .62 * exp(-((a - 46) / 19) ** 2 - ((y - 84) / 27) ** 2) + .55 * exp(-(x / 15) ** 2 - ((y - 102) / 12) ** 2) + .32 * exp(-(x / 16) ** 2 - ((y + 27) / 12) ** 2)
-    c = lerp3(base, (.835, .49, .405), rosy); m = 1 + .012 * sin(x * .21 + 1.3 * sin(y * .13)) + .012 * sin(y * .27 + 1.7 * sin(x * .11)); m *= 1 - .27 * sm(.5, 1.1, a / WIDE(y)) * sm(-60, -20, y); m *= 1 - .30 * sm(-43, -52, y) * sm(-112, -66, y); c = lerp3(c, (c[0], c[1] * .93, c[2] * .9), sm(.6, 1.1, a / WIDE(y)) * sm(-60, -20, y)); return lerp3(tuple(v * m for v in c), (.45, .25, .21), .5 * min(1, nostril(x, y)))
+    a = abs(x); base = (.79, .535, .43); rosy = .62 * exp(-((a - 46) / 19) ** 2 - ((y - 84) / 27) ** 2) + .55 * exp(-(x / 15) ** 2 - ((y - 102) / 12) ** 2) + .32 * exp(-(x / 16) ** 2 - ((y + 27) / 12) ** 2)
+    c = lerp3(base, (.795, .445, .365), rosy); m = 1 + .022 * sin(x * .21 + 1.3 * sin(y * .13)) + .022 * sin(y * .27 + 1.7 * sin(x * .11)); red = .05 * sin(x * .16 + 2.1 * sin(y * .09)) * sin(y * .19 + 1.4 * sin(x * .13) + 1); c = (c[0], c[1] * (1 - red), c[2] * (1 - red)); m *= 1 - .27 * sm(.5, 1.1, a / WIDE(y)) * sm(-60, -20, y); m *= 1 - .30 * sm(-43, -52, y) * sm(-112, -66, y); c = lerp3(c, (c[0], c[1] * .93, c[2] * .9), sm(.6, 1.1, a / WIDE(y)) * sm(-60, -20, y)); return lerp3(tuple(v * m for v in c), (.45, .25, .21), .45 * min(1, nostril(x, y)))
 
 
 def hollow(x, y, r=4.5):
@@ -174,12 +174,12 @@ def build_face():
         line = (.5 + .5 * sin(37 * t + 1.9 * sin(5 * t))) ** 3 + .7 * (.5 + .5 * sin(53 * t + 2.3 * sin(7 * t + 1))) ** 3                                                   # the fine lines across a lip
         for j in range(NL):
             q = j / (NL - 1); a = lerp(pi * 1.16, .10, q); o = half * (1 + cos(a)); z = L[2] + tall * sin(a) - .3 - .05 * full * line * max(0, sin(a)) - 1.1 * corner * sm(.1, .6, q) * sm(1, .7, q)
-            rows[j].append((L[0] + out[0] * o, L[1] + out[1] * o, z)); k = lerp3((.75, .435, .435), (.765, .465, .45), q); tints[j].append(light(tuple(v * (1 - .20 * corner - .045 * line * full) for v in k)))
+            rows[j].append((L[0] + out[0] * o, L[1] + out[1] * o, z)); k = lerp3((.70, .375, .39), (.715, .43, .425) if s < 0 else (.69, .415, .425), q); tints[j].append(light(tuple(v * (1 - .20 * corner - .045 * line * full) for v in k)))
         x0, y0, z0 = rows[NL - 1][-1]; X, Y = 80 * spow(c, .72), (192 if s > 0 else 160) * spow(s, .72)
         for j in range(NS):
             r = ((j + 1) / NS) ** 1.5; x, y = lerp(x0, X, r), lerp(y0, CY + Y, r); far = math.hypot(x - x0, y - y0); roll = .45 * exp(-((far - 1.2) / .9) ** 2) * full
             z = lerp(z0 - .6 * sm(0, 2.2, far), skin(x, y), sm(0, lerp(9, 14, full), far)) + roll; h = clamp(hollow(x, y) * sm(3, 9, far) * sm(-40, -24, y), -1.2, 2.2)
-            col = lerp3((.775, .485, .445), tone(x, y), sm(.0, 2.0, far)); col = lerp3(col, (.62, .34, .28), .36 * max(0, h)) if h > 0 else lerp3(col, (.95, .74, .63), -.18 * h)
+            col = lerp3((.74, .465, .415), tone(x, y), sm(.0, 2.0, far)); col = lerp3(col, (.60, .33, .26), .30 * max(0, h)) if h > 0 else lerp3(col, (.95, .74, .63), -.18 * h)
             rows[NL + j].append((x, y, z)); tints[NL + j].append(light(col))
     idx = [P.ring(a, b, [(q[0] / 30, q[1] / 30) for q in a]) for a, b in zip(rows, tints)]
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
@@ -193,7 +193,7 @@ def build_glasses():
         a = abs(u); x = 69 * u; b = exp(-(abs(x) / 13.5) ** 2.6); lo = 121 + 26 * b + 9 * a ** 5; hi = 163 - 3 * b - 7 * a ** 3
         q = clamp((1 - a) / .07, 0, 1); e = math.sqrt(1 - (1 - q) ** 2); mid = (lo + hi) / 2; y = mid + (v - .5) * (hi - lo) * max(.3, e)
         return (x, y, 69 - 44 * a ** 2.5 - 7 * ((y - 143) / 24) ** 2)
-    for j in range(NV + 1): idx.append(G.ring([at(lerp(-1, 1, i / NU), j / NV) for i in range(NU + 1)], [(1, 1, 1)] * (NU + 1)))
+    for j in range(NV + 1): idx.append(G.ring([at(lerp(-1, 1, i / NU), j / NV) for i in range(NU + 1)], [(1, 1, 1)] * (NU + 1), [(i / NU, j / NV) for i in range(NU + 1)]))
     for a, b in zip(idx, idx[1:]): G.skin(a, b, NU + 1, closed=False)
     face(G, (0, 146, 900))
     rim = [at(lerp(-1, 1, i / 60), 0) for i in range(61)] + [at(1, j / 8) for j in range(1, 8)] + [at(lerp(1, -1, i / 60), 1) for i in range(61)] + [at(-1, 1 - j / 8) for j in range(1, 8)]
@@ -216,18 +216,27 @@ def chest(x, y):
     a = abs(x); r = lerp(150, 232, sm(-70, -190, y)); return both(CHEST(y) - 78 * (1 - math.sqrt(max(0.0, 1 - min(1, a / r) ** 2.3))) - 1.2 * max(0, a - r), lerp(throat(x, y) - 2.5, -120, sm(-112, -150, y)), 7.0)
 
 
-def collar(x): return -97 + 32 * (abs(x) / 58) ** 2.2             # the neckline of the shirt: low in front, up over the shoulders
+def collar(x): return -112 + 52 * (abs(x) / 58) ** 1.15            # the neckline of the shirt: an open collar, low in front, up over the shoulders
 
 
 def build_rest():
-    P = Part('rest', 'cloth'); NX, NY = 96, 64; idx = []; shirt, bed = (.50, .58, .64), (.47, .61, .62)
+    P = Part('rest', 'cloth'); NX, NY = 96, 64; idx = []; shirt, bed = (.66, .62, .55), (.37, .50, .50)
     for j in range(NY + 1):                                              # the shirt, from its neckline down
         pts, tints = [], []
         for i in range(NX + 1):
-            x = lerp(-240, 240, i / NX); top = min(collar(x), -50); y = lerp(top, -420, (j / NY) ** 1.25); fold = 1.4 * sin(x * .045 + y * .03) * sin(y * .021 + 1) * sm(0, 40, top - y); rib = 1.7 * exp(-((top - y - 3) / 3.2) ** 2)
+            x = lerp(-240, 240, i / NX); top = min(collar(x), -15); y = lerp(top, -420, (j / NY) ** 1.25); fold = 1.4 * sin(x * .045 + y * .03) * sin(y * .021 + 1) * sm(0, 40, top - y); rib = 1.7 * exp(-((top - y - 3) / 3.2) ** 2)
             pts.append((x, y, chest(x, y) + 1.6 + fold + rib)); k = 1 - .10 * exp(-((top - y - 8) / 2.0) ** 2); tints.append(light(tuple(v * k for v in shirt)))
         idx.append(P.ring(pts, tints, [(q[0] / 20, q[1] / 20) for q in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NX + 1, closed=False)
+    for s in (-1, 1):                                                    # the two halves of the collar, folded over
+        idx = []
+        for i in range(33):
+            q = i / 32; x = lerp(1.5, 66, q); dy, dx = collar(x + .5) - collar(x - .5), 1.0; l = math.hypot(dx, dy); nx, ny = dy / l, -dx / l; wide = lerp(25, 19, sm(0, .6, q)); tip = 7 * (1 - sm(0, .35, q)); pts, tints = [], []
+            for j in range(13):
+                r = j / 12; px, py = x + nx * wide * r - tip * r * .2, min(collar(x), -15) + ny * wide * r - tip * r; lift = 3.4 * math.sqrt(max(0, 1 - (1 - min(1, r * 4)) ** 2)) * (1 - .45 * r) + 1.9 - 1.6 * max(0, r - .93) / .07; seam = 1 - .13 * exp(-((r - .86) / .035) ** 2) - .12 * sm(.95, 1, r)
+                pts.append((s * px, py, chest(px, py) + 1.6 + lift + .5 * sin(q * 9) * r)); tints.append(light(tuple(v * 1.05 * seam for v in shirt)))
+            idx.append(P.ring(pts, tints, [(p[0] / 20, p[1] / 20) for p in pts]))
+        for a, b in zip(idx, idx[1:]): P.skin(*((a, b) if s > 0 else (b, a)), 13, closed=False)
     idx = []
     for j in range(41):                                                  # the rest the head lies in, a shallow bowl
         y = lerp(-150, 330, j / 40); pts = [(x, y, -50 + 34 * sm(58, 112, abs(x)) * sm(-90, -20, y) - 34 * sm(122, 200, abs(x))) for x in (lerp(-200, 200, i / 60) for i in range(61))]
@@ -237,11 +246,11 @@ def build_rest():
 
 
 def build_bib():
-    P = Part('bib', 'cloth'); K = Part('clips', 'frame'); NX, NY = 48, 50; idx = []; W, TOP, END = 64, -113, -420
+    P = Part('bib', 'cloth'); K = Part('clips', 'metal'); NX, NY = 96, 60; idx = []; W, TOP, END = 66, -120, -420
     for j in range(NY + 1):
         v = (j / NY) ** 1.3; y = lerp(TOP, END, v); w = W - 9 * (1 - math.sqrt(max(0.0, 1 - (1 - clamp((TOP - y) / 9, 0, 1)) ** 2))); pts, tints = [], []
         for i in range(NX + 1):
-            x = lerp(-w, w, i / NX); pts.append((x, y - 5 * (1 - (x / W) ** 2) * (1 - v), chest(x, y) + 6.6 + .5 * sin(x * .06 + y * .02))); emb = .97 if (i + j) % 2 else 1.0; tints.append(light(tuple(q * emb for q in (.60, .80, .74))))
+            x = lerp(-w, w, i / NX); pts.append((x, y - 5 * (1 - (x / W) ** 2) * (1 - v), chest(x, y) + 7.6 + .5 * sin(x * .06 + y * .02) + 1.1 * exp(-(x / 1.6) ** 2) - .8 * exp(-((abs(x) - 44) / 1.6) ** 2))); emb = .975 if (i + j) % 2 else 1.0; emb *= 1 - .07 * exp(-((abs(x) - 44) / 1.5) ** 2) - .06 * exp(-((x - 2.2) / 1.2) ** 2); tints.append(light(tuple(q * emb for q in (.60, .80, .74))))
         idx.append(P.ring(pts, tints, [(q[0] / 20, q[1] / 20) for q in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NX + 1, closed=False)
     face(P, (0, -250, 900))
@@ -252,8 +261,8 @@ def build_bib():
             rings.append(K.ring([tuple(np.array(p) + (s * cos(k) * rr[0] + q * sin(k) * rr[1])) for k in (2 * pi * m / 8 for m in range(8))], [(1, 1, 1)] * 8))
         for a, b in zip(rings, rings[1:]): K.skin(a, b, 8)
     for s in (-1, 1):
-        cord = [(s * lerp(55, 51, q ** .8), lerp(-115, -58, q)) for q in (i / 24 for i in range(25))]; rod([(x, y, chest(x, y) + 4.4) for x, y in cord], (1.0, 1.0))
-        rod([(s * 55, y, chest(s * 55, y) + 8.4) for y in np.linspace(-110, -126, 9)], lambda q: (4.2 * max(.05, math.sqrt(max(0, 1 - (2 * q - 1) ** 6))), 1.5 * max(.05, math.sqrt(max(0, 1 - (2 * q - 1) ** 6)))))
+        cord = [(s * lerp(55, 51, q ** .8), lerp(-122, -30, q)) for q in (i / 240 for i in range(241))]; rod([(x, y, chest(x, y) + 7.0) for x, y in cord], lambda q: (.25 + .95 * abs(sin(q * 40 * pi)) ** .6,) * 2)   # a bead chain
+        rod([(s * 55, y, chest(s * 55, y) + 9.8) for y in np.linspace(-113, -136, 11)], lambda q: (lerp(1.6, 3.2, q) * max(.05, math.sqrt(max(0, 1 - (2 * q - 1) ** 6))), 1.5 * max(.05, math.sqrt(max(0, 1 - (2 * q - 1) ** 6)))))
     K.fix_winding(); return [P, K]
 
 
@@ -265,10 +274,17 @@ def build_floor():
         for j in range(NU + 1):
             u = lerp(-1, 1, j / NU); x = u * half; pad = exp(-((abs(x) - abs(ex)) / 7.5) ** 2) * sm(ez - 15, ez - 4, z) * behind
             y = 2.2 + 1.8 * (1 - u * u) + 1.1 * exp(-(x / 2.2) ** 2) * sm(-30, -10, z) + 8.0 * pad + 2.5 * sm(ez - 2, ez - 16, z) - 3.0 * (u * u) ** 3 * behind
-            pts.append((x, y, z)); tints.append(light((.94, .71, .70)))
+            pts.append((x, y, z)); tints.append(light(lerp3((.94, .68, .68), (.55, .345, .355), sm(4, -42, z))))
         idx.append(P.ring(pts, tints, [(q[0] / 14, q[2] / 14) for q in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
     face(P, (0, 300, 0)); return P
+
+
+def even(p, turns=5):
+    """The soft shadow is worked out per point, and where the points lie far apart its edge runs in steps. So every point takes over something from its neighbours."""
+    a = np.array(p.ao, float); e = np.array([(f[i], f[(i + 1) % len(f)]) for f in p.f for i in range(len(f))]); n = np.bincount(e.ravel(), minlength=len(a)).astype(float); n[n == 0] = 1
+    for _ in range(turns): near = np.bincount(e[:, 0], a[e[:, 1]], len(a)) + np.bincount(e[:, 1], a[e[:, 0]], len(a)); a = .4 * a + .6 * np.where(n > 0, near / n, a)
+    p.ao = list(a)
 
 
 def main():
@@ -280,15 +296,17 @@ def main():
     with open(os.path.join(HERE, 'upper.js'), 'w') as f:
         f.write('// Written by model/chair.py. Where the surface of the upper teeth is, measured from the model, in the upper jaw\'s own space (built like a lower jaw).\n')
         f.write('window.JAW_UP = ' + json.dumps(dict(rx=M.UP_RX, rz=M.UP_RZ, turn=dict(y=M.YC, hy=M.HY, hz=M.HZ, open=M.OPEN), sides=sides, teeth=[dict(kind=t['kind'], s=round(t['s'], 3), w=t['w']) for t in B.TEETH]), separators=(',', ':')) + ';\n')
-    B.set_curve(M.LOW_RX, M.LOW_RZ); B.set_teeth(M.LOW_HALF); upper.append(palate)
+    B.set_curve(M.LOW_RX, M.LOW_RZ); B.set_teeth(M.LOW_HALF); upper.append(palate); low = build_fold(False)
     # the soft shadow is worked out with everything where it is in the open mouth; the upper pieces are turned over for that and keep only the result
     turned = []
     for p in upper: q = Part(p.name, p.mat, kind=p.kind, sharp=p.sharp); q.v = [M.up(v) for v in p.v]; q.f = [tuple(reversed(f)) for f in p.f]; q.tint = p.tint; q.uv = p.uv; turned.append(q)
-    B.paint_shadow(lower + turned + around[:4] + [fold], reach=13.0, rays=32, floor=.74, only=turned + around[:3] + [fold])   # light goes far into soft tissue, so nothing in a mouth is as dark as in a box of the same shape
-    B.paint_shadow(around[:6] + around[7:], reach=26.0, rays=40, floor=.5, only=around[3:5] + around[7:8])
+    B.paint_shadow(lower + turned + around[:4] + [fold, low], reach=17.0, rays=36, floor=.5, only=turned + around[:3] + [fold, low])   # light goes far into soft tissue, so nothing in a mouth is as dark as in a box of the same shape
+    B.paint_shadow(around[:6] + around[7:], reach=30.0, rays=44, floor=.36, only=around[3:5] + around[7:8])
     for p in around[5:7] + around[8:]: p.ao = [1.0] * len(p.v)
+    for p in around[:5] + [fold, low, around[7]]: even(p)
+    even(turned[-1])
     for p, q in zip(upper, turned): p.ao = q.ao
-    around.append(fold); parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
+    around += [fold, low]; parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
     mats = {n: bpy.data.materials.new(n) for n in {p.mat for p in parts}}; B.to_blender(parts, mats)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'chair.glb'), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True,
                               export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)
