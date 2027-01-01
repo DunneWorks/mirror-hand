@@ -211,24 +211,34 @@ def build_face():
 
 
 # ---- the safety glasses every patient gets. They keep the lamp and the splashes out of their eyes, and they spare us a pair of eyes that would only stare
+def visor(u, v):
+    """The glass of the safety glasses: u from one ear to the other, v from the cheeks up to the brow."""
+    a = abs(u); x = 69 * u; b = exp(-(abs(x) / 12.5) ** 2.8); lo = 121.5 + 25 * b + 9 * a ** 5 - 1.6 * exp(-((abs(x) - 30) / 17) ** 2); hi = 164 - 4.5 * b - 7 * a ** 3
+    q = clamp((1 - a) / .09, 0, 1); e = math.sqrt(1 - (1 - q) ** 2); mid = (lo + hi) / 2; y = mid + (v - .5) * (hi - lo) * max(.3, e)
+    return (x, y, 69 - 44 * a ** 2.5 - 7.5 * ((y - 143) / 24) ** 2 + 1.6 * b)
+
+
 def build_glasses():
-    F = Part('frame', 'frame'); G = Part('lens', 'lens'); NU, NV = 64, 18; idx = []
-    def at(u, v):
-        a = abs(u); x = 69 * u; b = exp(-(abs(x) / 13.5) ** 2.6); lo = 121 + 26 * b + 9 * a ** 5; hi = 163 - 3 * b - 7 * a ** 3
-        q = clamp((1 - a) / .07, 0, 1); e = math.sqrt(1 - (1 - q) ** 2); mid = (lo + hi) / 2; y = mid + (v - .5) * (hi - lo) * max(.3, e)
-        return (x, y, 69 - 44 * a ** 2.5 - 7 * ((y - 143) / 24) ** 2)
+    """A moulded visor: a flat rim, thin along the cheeks and broad along the brow, a bridge over the nose, and arms that go back over the ears."""
+    F = Part('frame', 'frame'); G = Part('lens', 'lens'); NU, NV = 84, 26; idx = []; DARK = (.30, .285, .29); at = visor
     for j in range(NV + 1): idx.append(G.ring([at(lerp(-1, 1, i / NU), j / NV) for i in range(NU + 1)], [(1, 1, 1)] * (NU + 1), [(i / NU, j / NV) for i in range(NU + 1)]))
     for a, b in zip(idx, idx[1:]): G.skin(a, b, NU + 1, closed=False)
     face(G, (0, 146, 900))
-    rim = [at(lerp(-1, 1, i / 60), 0) for i in range(61)] + [at(1, j / 8) for j in range(1, 8)] + [at(lerp(1, -1, i / 60), 1) for i in range(61)] + [at(-1, 1 - j / 8) for j in range(1, 8)]
-    def tube(line, r, closed):
-        n = len(line); rings = []
+    def normal(u, v): e = .004; p, q = np.array(at(min(1, u + e), v)) - np.array(at(max(-1, u - e), v)), np.array(at(u, min(1, v + e))) - np.array(at(u, max(0, v - e))); n = np.cross(p, q); n /= np.linalg.norm(n); return n if n[2] > 0 else -n
+    spots = [(lerp(-1, 1, i / 96), 0) for i in range(97)] + [(1, j / 10) for j in range(1, 10)] + [(lerp(1, -1, i / 96), 1) for i in range(97)] + [(-1, 1 - j / 10) for j in range(1, 10)]; line = [np.array(at(*q)) for q in spots]; n = len(line); rings = []
+    for i, (u, v) in enumerate(spots):                                   # the rim: a flat bar with rounded edges, standing a little above the glass
+        d = line[(i + 1) % n] - line[i - 1]; d /= np.linalg.norm(d); up = normal(u * .985, .02 + .96 * v); up -= d * (up @ d); up /= np.linalg.norm(up); s = np.cross(d, up)
+        brow = sm(.3, .9, v); bridge = exp(-(69 * u / 13) ** 2) * (1 - brow); wide = lerp(1.0, 2.5, brow) + 1.5 * bridge + .9 * sm(.86, 1, abs(u)); high = lerp(1.0, 1.35, brow) + .45 * bridge
+        rings.append(F.ring([tuple(line[i] + s * wide * spow(cos(k), .55) + up * (high * spow(sin(k), .55) + .25)) for k in (2 * pi * m / 16 for m in range(16))], [light(DARK)] * 16))
+    for a, b in zip(rings, rings[1:] + rings[:1]): F.skin(a, b, 16)
+    def rod(line, ry, rz, tint):
+        rings = []
         for i, p in enumerate(line):
-            a, b = (line[i - 1], line[(i + 1) % n]) if closed else (line[max(0, i - 1)], line[min(n - 1, i + 1)]); d = np.array(b, float) - np.array(a, float); d /= np.linalg.norm(d); s = np.cross(d, (.2, .3, 1)); s /= np.linalg.norm(s); q = np.cross(s, d)
-            rings.append(F.ring([tuple(np.array(p) + (s * cos(k) + q * sin(k)) * r) for k in (2 * pi * m / 8 for m in range(8))], [(1, 1, 1)] * 8))
-        for a, b in zip(rings, rings[1:] + (rings[:1] if closed else [])): F.skin(a, b, 8)
-    tube(rim, 1.25, True)
-    for s in (-1, 1): tube([(s * 67, 148, 27), (s * 73, 147, 20), (s * 77, 145, 8), (s * 78, 142, -14), (s * 77, 138, -38)], 1.7, False)
+            a, b = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]; d = np.array(b, float) - np.array(a, float); d /= np.linalg.norm(d); s = np.cross(d, (1, 0, 0) if abs(d[0]) < .8 else (0, 1, 0)); s /= np.linalg.norm(s); q = np.cross(s, d); k_ = i / (len(line) - 1); end = math.sqrt(max(.02, 1 - abs(2 * k_ - 1) ** 6))
+            rings.append(F.ring([tuple(np.array(p) + (s * ry * spow(cos(k), .7) + q * rz * spow(sin(k), .7)) * end) for k in (2 * pi * m / 12 for m in range(12))], [light(tint)] * 12))
+        for a, b in zip(rings, rings[1:]): F.skin(a, b, 12)
+    for s in (-1, 1):
+        rod([(s * 66, 150, 29), (s * 71, 150, 23), (s * 75, 149, 12), (s * 77.5, 147, -6), (s * 78, 144, -24), (s * 77, 140, -42)], 4.2, 1.3, DARK)
     F.fix_winding(); return [F, G]
 
 
@@ -358,7 +368,7 @@ def main():
     mats = {n: bpy.data.materials.new(n) for n in {p.mat for p in parts}}; B.to_blender(parts, mats)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'chair.glb'), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True,
                               export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)
-    paint.face_maps(HERE, skin, nostril, FOLD); paint.cloth_map(HERE, FOLDS, collar, OPENS)
+    paint.face_maps(HERE, skin, nostril, FOLD, visor); paint.cloth_map(HERE, FOLDS, collar, OPENS)
     print('saved', round(os.path.getsize(os.path.join(HERE, 'chair.glb')) / 1024), 'KB in', round(time.time() - T0, 1), 's')
 
 

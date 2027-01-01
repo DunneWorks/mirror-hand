@@ -49,6 +49,33 @@ def daylight(z, step, reach, ways=20):
     return out / ways
 
 
+LAMP = (.31, .39, .87)        # where the light comes from, seen from the face, while you look at the whole mouth. game.js has the same direction (sun, in frame)
+
+
+def lamp_shadow(z, gx, gy, visor, lamp=LAMP, wide=.10, rays=28, face=True):
+    """What the nose, the brow and the safety glasses take away from the lamp. A dental lamp is a hand wide, so the edge of a shadow is sharp where the two touch and soft further off."""
+    step = gx[0, 1] - gx[0, 0]; h, w = z.shape; x0, y0 = gx[0, 0], gy[0, 0]; glass = np.full(z.shape, np.nan); rim = np.full(z.shape, np.nan)
+    def put(a, x, y, v):
+        i, j = int(round((x - x0) / step)), int(round((y - y0) / step))
+        if 0 <= i < w and 0 <= j < h: a[j, i] = v
+    for u in np.linspace(-1, 1, 700):
+        for v in np.linspace(0, 1, 160): x, y, q = visor(u, v); put(glass, x, y, q)
+        for v, r in ((0, 1.3), (1, 2.6)):
+            x, y, q = visor(u, v); r += 1.4 * math.exp(-(69 * u / 13) ** 2) * (v == 0)
+            for dx in np.arange(-r, r + .1, .4):
+                for dy in np.arange(-r, r + .1, .4):
+                    if dx * dx + dy * dy <= r * r: put(rim, x + dx, y + dy, q)
+    L = np.array(lamp) / np.linalg.norm(lamp); e1 = np.cross(L, (0, 1.0, .1)); e1 /= np.linalg.norm(e1); e2 = np.cross(L, e1); pad = 90; P = [np.pad(a, pad, mode='edge') if k == 0 else np.pad(a, pad, constant_values=np.nan) for k, a in enumerate((z, glass, rim))]; dark = np.zeros(z.shape)
+    for k in range(rays):
+        q = math.sqrt((k + .5) / rays) * wide; a = k * 2.399963; d = L + e1 * q * math.cos(a) + e2 * q * math.sin(a); solid = np.zeros(z.shape, bool); tint = np.zeros(z.shape, bool)
+        for s in np.arange(1.2, 60, .7):
+            i, j = int(round(d[0] * s / step)), int(round(d[1] * s / step)); ray = z + d[2] * s
+            if abs(i) >= pad or abs(j) >= pad: break
+            near = [p[pad + j:pad + j + h, pad + i:pad + i + w] for p in P]; solid |= face & (near[0] > ray + .35); solid |= np.abs(near[2] - ray) < 1.7; tint |= np.abs(near[1] - ray) < .8
+        dark += np.where(solid, 1.0, np.where(tint, .5, 0.0))
+    return dark / rays
+
+
 def strokes(shape, px, pts, ang, length, wide, dark, bend=0.0):
     """Short hairs, drawn one dot after the other."""
     h, w = shape; out = np.zeros(h * w)
@@ -62,9 +89,9 @@ def strokes(shape, px, pts, ang, length, wide, dark, bend=0.0):
 def hump(v, a, b): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 
-def face_maps(here, skin, nostril, fold):
+def face_maps(here, skin, nostril, fold, visor):
     gx, gy = np.meshgrid(np.linspace(*FX, 211), np.linspace(*FY, 451)); z = np.array([[skin(x, y) for x in gx[0]] for y in gy[:, 0]])     # every .8 mm
-    step = gx[0, 1] - gx[0, 0]; near, far = daylight(z, step, 9.0), daylight(z, step, 26.0); lit = grow(near * far ** .8, H, W)
+    step = gx[0, 1] - gx[0, 0]; near, far = daylight(z, step, 9.0), daylight(z, step, 26.0); lit = grow(near * far ** .8 * (1 - .50 * blur(lamp_shadow(z, gx, gy, visor), .7)) * (1 - .78 * blur(lamp_shadow(z, gx, gy, visor, (0, -.15, 1), 1.5, 90, False), 1.2)), H, W)
     X, Y = np.meshgrid(np.linspace(*FX, W), np.linspace(*FY, H)); A = np.abs(X); px = (W / (FX[1] - FX[0]), H / (FY[1] - FY[0])); size = (H, W)
     def spot(x, y, rx, ry, a=A): return np.exp(-((a - x) / rx) ** 2 - ((Y - y) / ry) ** 2)
     fo = np.interp(Y[:, 0], np.linspace(*FY, 200), [fold(v) for v in np.linspace(*FY, 200)])[:, None]
