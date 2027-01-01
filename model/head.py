@@ -1,0 +1,154 @@
+# Mirror Hand: a patient's whole head, made from a generated 3D head, for the patient in the chair (so far only Anna, patient 1).
+# The generated head is closed-mouthed, heavy and looks straight ahead. Here it gets what the game needs: lips cut along their seam with an inside to them, every point in two places (mouth closed,
+# mouth open) on the same lip line and jaw hinge as model/chair.py, her own neck bent back and led under the shirt, closed eyes behind the glasses, and one small picture instead of three big ones.
+# Run from the game folder:   blender -b --python model/head.py -- shots/head-test.glb model/head-1.glb
+# The source head (9 MB) is not in git: it lies in shots/head-test.glb on the Mac.
+import bpy, bmesh, numpy as np, json, math, os, struct, sys, tempfile
+SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
+S, AT = 196, np.array([0, 100, 68]); SEAM, CORNER = -.1625, .168; TEX = 1024; TMP = tempfile.mkdtemp()
+sm = lambda a, b, v: (lambda q: q * q * (3 - 2 * q))(np.clip((v - a) / (b - a), 0, 1)); lerp = lambda a, b, k: a + (b - a) * k
+game = lambda V: np.stack([V[:, 0] * S + AT[0], (V[:, 2] - .03) * S + AT[1], (-V[:, 1] - .789) * S + AT[2]], 1)      # from the source head to the space of the face in the game: x across, y to the brow, z up out of the face
+def throat(x, y): a = np.abs(x); r = lerp(47, 62, sm(-80, -118, y)); return lerp(-31, -17, sm(-52, -112, y)) - .8 * r * (1 - np.sqrt(np.maximum(0, 1 - (a / r) ** 2))) - np.maximum(0, a - r)
+
+# ---- the source, and a working copy of the part that is ever seen
+bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=SRC); scene = bpy.context.scene
+src = [o for o in bpy.data.objects if o.type == 'MESH'][0]; src.data.transform(src.matrix_world); src.parent = None; src.matrix_world.identity()
+bm = bmesh.new(); bm.from_mesh(src.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(v.co.y for v in f.verts) > .10 or max(v.co.z for v in f.verts) < -.93 or min(v.co.z for v in f.verts) > .78 or max(v.co.z for v in f.verts) < -.55 and min(abs(v.co.x) for v in f.verts) > .36], context='FACES')
+for _ in range(3): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(v.co.z < -.38 for v in e.verts) and e.calc_length() > .06], cuts=1, smooth=.5); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+near = lambda v, r: v.co.y < -.3 and ((v.co.x / 1.5) ** 2 + (v.co.z - SEAM) ** 2) ** .5 < r
+for r, least in ((.36, .021), (.24, .012), (.15, .007)):
+    bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if all(near(v, r) for v in e.verts) and e.calc_length() > least], cuts=1, smooth=.6, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+g = [f for f in bm.faces if all(near(v, .2) and abs(v.co.x) < CORNER + .02 and abs(v.co.z - SEAM) < .08 for v in f.verts)]
+r = bmesh.ops.bisect_plane(bm, geom=list({x for f in g for x in (*f.verts, *f.edges, f)}), plane_co=(0, 0, SEAM), plane_no=(0, 0, 1), dist=1e-3)
+cut = [e for e in r['geom_cut'] if isinstance(e, bmesh.types.BMEdge) and all(abs(v.co.x) < CORNER for v in e.verts)]; bmesh.ops.split_edges(bm, edges=cut); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+loose = [v for v in bm.verts if not v.link_faces]; bmesh.ops.delete(bm, geom=loose, context='VERTS')
+seen, parts = set(), []                                                    # only the biggest piece; crumbs of hair would each want their own bit of picture
+for v in bm.verts:
+    if v in seen: continue
+    todo, part = [v], []; seen.add(v)
+    while todo:
+        a = todo.pop(); part.append(a)
+        for e in a.link_edges:
+            b = e.other_vert(a)
+            if b not in seen: seen.add(b); todo.append(b)
+    parts.append(part)
+parts.sort(key=len); bmesh.ops.delete(bm, geom=[v for p in parts[:-1] for v in p], context='VERTS')
+me = bpy.data.meshes.new('head'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('head', me); scene.collection.objects.link(o); print('FACES seen', len(me.polygons))
+# fewer faces away from the mouth
+w = o.vertex_groups.new(name='w'); V = np.array([v.co for v in me.vertices]); d = np.hypot(V[:, 0] / 1.5, V[:, 2] - SEAM); free = sm(.20, .42, d) * np.where(V[:, 2] > .1, 1, .8) ; free[V[:, 1] > -.2] = 1; free[(V[:, 2] < -.36) & (V[:, 1] < .05)] = .04      # the neck bends, so it keeps its points
+nose = np.hypot(V[:, 0], V[:, 2] - .02) < .16; free[nose & (V[:, 1] < -.5)] *= .35
+for i, k in enumerate(free): w.add([i], float(k), 'REPLACE')
+bpy.context.view_layer.objects.active = o; o.select_set(True); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .62; m.vertex_group = 'w'; m.vertex_group_factor = 1; bpy.ops.object.modifier_apply(modifier='d')
+
+# ---- one flat layout, with more room for the mouth, and the pictures baked onto it. The lowest strip stays free for the inside of the lips
+for l in list(me.uv_layers): me.uv_layers.remove(l)
+me.uv_layers.new(name='uv'); src.select_set(False); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.unwrap(method='ANGLE_BASED', fill_holes=True, margin=0); bpy.ops.object.mode_set(mode='OBJECT')
+L = np.array([l.vertex_index for l in me.loops]); uv = np.array([u.uv[:] for u in me.uv_layers[0].data]); V = np.array([v.co for v in me.vertices]); pu = np.zeros((len(V), 2)); pu[L] = uv
+ix = lambda p: np.argmin(((V - p) ** 2).sum(1)); mid, brow = pu[ix((0, -.66, -.14))], pu[ix((0, -.6, .3))]; a = math.atan2(*(brow - mid)); rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]); pu = (pu - mid) @ rot.T
+if pu[ix((.2, -.5, .1)), 0] < 0: pu[:, 0] *= -1
+q = np.hypot(*pu.T); pu *= (2.3 / (1 + 1.3 * q / q.max()))[:, None]; lo, hi = pu.min(0), pu.max(0); pu = (pu - lo) / (hi - lo) * np.array([.984, .930]) + np.array([.008, .062])
+for i, l in enumerate(L): me.uv_layers[0].data[i].uv = pu[l]
+# done by hand, so it matches how the game reads the relief: which face lies under each dot of the new picture, which spot of the source head is nearest to it, and what is painted there
+def look(im): a = np.empty(im.size[0] * im.size[1] * 4, 'f4'); im.pixels.foreach_get(a); return a.reshape(im.size[1], im.size[0], 4)[:, :, :3]
+def pick(a, u, v): h, w_ = a.shape[:2]; x, y = np.clip(u * w_ - .5, 0, w_ - 1.001), np.clip(v * h - .5, 0, h - 1.001); i, j = x.astype(int), y.astype(int); f, g = (x - i)[:, None], (y - j)[:, None]; return (a[j, i] * (1 - f) + a[j, i + 1] * f) * (1 - g) + (a[j + 1, i] * (1 - f) + a[j + 1, i + 1] * f) * g
+unit = lambda n: n / np.maximum(1e-12, np.linalg.norm(n, axis=-1, keepdims=True)); hsv = lambda V_, T_: unit(np.stack([np.bincount(T_.ravel(), np.repeat(np.cross(V_[T_[:, 1]] - V_[T_[:, 0]], V_[T_[:, 2]] - V_[T_[:, 0]])[:, c], 3), len(V_)) for c in range(3)], 1))
+def frame(P, U): e1, e2, d1, d2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0], U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]; k = np.sign(d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1])[:, None]; return unit((e1 * d2[:, 1:] - e2 * d1[:, 1:]) * k), unit((e2 * d1[:, :1] - e1 * d2[:, :1]) * k)
+T = np.array([p.vertices[:] for p in me.polygons]); Tn = hsv(V, T); owner = np.full((TEX, TEX), -1); bar = np.zeros((TEX, TEX, 3)); px = pu[T] * TEX - .5
+for f, q in enumerate(px):
+    x0, y0 = np.maximum(0, np.floor(q.min(0))).astype(int); x1, y1 = np.minimum(TEX - 1, np.ceil(q.max(0))).astype(int); gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); (ax, ay), (bx, by), (cx, cy) = q; det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+    if abs(det) < 1e-9: continue
+    l0 = ((by - cy) * (gx - cx) + (cx - bx) * (gy - cy)) / det; l1 = ((cy - ay) * (gx - cx) + (ax - cx) * (gy - cy)) / det; l2 = 1 - l0 - l1; hit = np.minimum(np.minimum(l0, l1), l2) > -1e-4; owner[gy[hit], gx[hit]] = f; bar[gy[hit], gx[hit]] = np.stack([l0, l1, l2], -1)[hit]
+from mathutils.bvhtree import BVHTree
+sme = src.data; SV = np.array([v.co for v in sme.vertices]); ST = np.array([p.vertices[:] for p in sme.polygons]); SU = np.array([u.uv[:] for u in sme.uv_layers[0].data])[np.array([p.loop_indices[:] for p in sme.polygons])]; tree = BVHTree.FromPolygons(SV.tolist(), ST.tolist()); SN = np.array([n.vector[:] for n in sme.corner_normals])[np.array([p.loop_indices[:] for p in sme.polygons])]
+on = owner >= 0; f, l = owner[on], bar[on]; P = (V[T[f]] * l[:, :, None]).sum(1); near_ = [tree.find_nearest(p) for p in P.tolist()]; sf = np.array([n[2] for n in near_]); sp = np.array([n[0][:] for n in near_])
+q = SV[ST[sf]]; n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); nn = (n * n).sum(1); b1 = (np.cross(sp - q[:, 0], q[:, 2] - q[:, 0]) * n).sum(1) / nn; b2 = (np.cross(q[:, 1] - q[:, 0], sp - q[:, 0]) * n).sum(1) / nn; sb = np.clip(np.stack([1 - b1 - b2, b1, b2], 1), 0, 1); su_ = (SU[sf] * sb[:, :, None]).sum(1)
+of = lambda slot: [n for n in src.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and any(l_.to_socket.name in slot for l_ in n.outputs['Color'].links)][0].image
+t3 = pick(look(of(('Color',)) if of(('Base Color',)) is None else of(('Base Color',))), *su_.T); m3 = pick(look([i for i in bpy.data.images if i.name.startswith('normal')][0]), *su_.T) * 2 - 1
+st, sb_ = frame(SV[ST], SU); sn_ = unit((SN[sf] * sb[:, :, None]).sum(1)); wn = unit(st[sf] * m3[:, :1] + sb_[sf] * m3[:, 1:2] + sn_ * m3[:, 2:]); tt, tb = frame(V[T], pu[T]); tn = unit((Tn[T[f]] * l[:, :, None]).sum(1)); tt, tb = tt[f], tb[f]
+M = np.stack([tt, tb, tn], 2); back = unit(np.linalg.solve(M, wn[:, :, None])[:, :, 0]); where, col, nrm = np.zeros((TEX, TEX, 3)), np.zeros((TEX, TEX, 3)), np.tile([.5, .5, 1.], (TEX, TEX, 1)); where[on] = P; col[on] = t3; nrm[on] = back * .5 + .5; print('BAKED', on.mean().round(2), 'of the picture used')
+full = on.copy()
+for _ in range(14):                                                       # the edges run on a little, or dark seams show when the picture is drawn small
+    add = np.zeros_like(col); ad2 = np.zeros_like(nrm); ad3 = np.zeros_like(nrm); c = np.zeros((TEX, TEX))
+    for d_ in ((0, 1), (0, -1), (1, 0), (-1, 0)): r_ = np.roll(full, d_, (0, 1)); add += np.roll(col * full[:, :, None], d_, (0, 1)); ad2 += np.roll(nrm * full[:, :, None], d_, (0, 1)); ad3 += np.roll(where * full[:, :, None], d_, (0, 1)); c += r_
+    g_ = ~full & (c > 0); col[g_] = add[g_] / c[g_][:, None]; nrm[g_] = ad2[g_] / c[g_][:, None]; where[g_] = ad3[g_] / c[g_][:, None]; full |= g_
+col[~full] = np.median(col[on], 0); hole = (np.hypot(*(np.stack(np.meshgrid(np.arange(TEX), np.arange(TEX)), -1) / TEX - pu[ix((0, -.72, SEAM))]).transpose(2, 0, 1)) < .09) & ~full; col[hole] = (.55, .30, .28)
+# closed eyes: nobody stares at you through the glasses. The lid is the skin around it, a little darker in the fold, with one line of lashes
+X, Z = np.abs(where[:, :, 0]), where[:, :, 2]; front = where[:, :, 1] < -.35
+ring = front & (np.hypot((X - .178) / .12, (Z - .235) / .065) < 1.15) & (np.hypot((X - .178) / .12, (Z - .235) / .065) > .98) & (Z < .24); lid = np.median(col[ring], 0) if ring.any() else np.array([.75, .58, .5])
+e = np.hypot((X - .178) / .105, (Z - .237) / .052); k = (sm(1.08, .72, e) * front)[:, :, None]; lash = np.exp(-((Z - (.222 + 1.9 * (X - .178) ** 2)) / .0042) ** 2) * sm(.078, .06, np.abs(X - .178)); fold = np.exp(-((Z - (.262 - 1.6 * (X - .178) ** 2)) / .005) ** 2) * sm(.08, .05, np.abs(X - .178))
+col = lerp(col, lid * (1 - .62 * lash - .04 * fold)[:, :, None], k); nrm = lerp(nrm, np.array([.5, .5, 1.]), (sm(1.9, 1.1, np.hypot((X - .178) / .105, (Z - .245) / .058)) * front)[:, :, None]); nrm = lerp(nrm, np.array([.5, .5, 1.]), sm(-.42, -.52, Z)[:, :, None])      # the neck of the source is a few big flat faces; its relief would show them
+# the inside of the lips, in the free strip: from the red of the lip to the darker red of the cheek
+lips = front & (np.abs(where[:, :, 0]) < .09) & (np.abs(Z - SEAM) < .028) & (np.abs(Z - SEAM) > .012); red = np.median(col[lips], 0)
+d_ = (Z - SEAM) / .0075; k = (np.exp(-d_ ** 4) * sm(.19, .168, np.abs(where[:, :, 0])) * front)[:, :, None]; col = lerp(col, red * lerp(.80, 1, np.clip(np.abs(d_), 0, 1))[:, :, None], k); nrm = lerp(nrm, np.array([.5, .5, 1.]), k)      # the dark line between the lips tore into crumbs when they open; the groove itself makes the line when they are closed
+under = sm(-.41, -.50, Z) * sm(-.80, -.56, Z); col = col * (1 - under[:, :, None] * np.array([.20, .25, .27])); col = col * (1 - (sm(.13, .31, np.abs(where[:, :, 0])) * sm(-.44, -.54, Z))[:, :, None] * np.array([.26, .32, .34]))      # soft shade below the chin
+print('LIP', red, 'LID', lid); rows = int(TEX * .047)
+t = np.linspace(0, 1, rows)[:, None, None]; col[:rows] = lerp(red, red * np.array([1.05, .92, .92]), sm(.1, .9, t)) * (1 + .02 * np.random.default_rng(3).standard_normal((1, TEX, 1))); nrm[:rows] = (.5, .5, 1.)
+def jpg(a, name, q):
+    im = bpy.data.images.new(name, TEX, TEX); b = np.ones((TEX, TEX, 4), 'f4'); b[:, :, :3] = np.clip(a, 0, 1); im.pixels.foreach_set(b.ravel()); im.update(); im.file_format = 'JPEG'; f = os.path.join(TMP, name + '.jpg'); im.filepath_raw = f; im.save(quality=q); return open(f, 'rb').read()
+
+# ---- where every point is with the mouth closed (C) and open (O)
+C0 = game(V); C = C0.copy(); E = np.array([e.vertices[:] for e in me.edges]); mc = V[T].mean(1)[:, 2]; cnt = np.bincount(T.ravel(), minlength=len(V)); up = np.bincount(T.ravel(), np.repeat(mc, 3), len(V)) / np.maximum(cnt, 1) > SEAM
+def calm(D, m, n):
+    for _ in range(n): s, c = np.zeros_like(D), np.bincount(E.ravel(), minlength=len(D)); np.add.at(s, E[:, 0], D[E[:, 1]]); np.add.at(s, E[:, 1], D[E[:, 0]]); D = lerp(D, s / np.maximum(c, 1)[:, None], m[:, None])
+    return D
+# the chair tips the head back, so below the jaw her neck bends, gets longer, and runs under the shirt where the old neck did
+ys_ = np.arange(-95, 12, 3.); mf = (np.abs(C0[:, 0]) < 9); fl = np.array([np.max(C0[mf & (np.abs(C0[:, 1] - y) < 4), 2], initial=-60) for y in ys_]); fl = np.convolve(np.pad(fl, 3, 'edge'), np.ones(7) / 7, 'valid')
+nk = sm(5, -26, C0[:, 1]); y1 = C0[:, 1] + np.minimum(0, C0[:, 1] - 2) * .48; lift = throat(0 * y1, y1) - np.interp(C0[:, 1], ys_, fl); z1 = C0[:, 2] + lift * nk; C[:, 1] = y1; C[:, 2] = lerp(z1, throat(C0[:, 0], y1) - .6, sm(-50, -84, y1) * (C0[:, 2] > -100)); C = calm(C - C0, sm(4, -8, C0[:, 1]), 4) + C0
+xc = CORNER * S; ys = (SEAM - .03) * S + AT[1]; t = np.linspace(-1, 1, 121); pw = lambda v, e: np.sign(v) * np.abs(v) ** e
+rim = np.where((np.abs(V[:, 2] - SEAM) < 1.5e-3) & (np.abs(V[:, 0]) < CORNER + .004) & (V[:, 1] < -.5))[0]; od = rim[np.argsort(C0[rim, 0])]; gx = np.linspace(-xc, xc, 90); gz = np.array([np.average(C0[od, 2], weights=np.exp(-((C0[od, 0] - x) / 1.6) ** 2) + 1e-9) for x in gx]); dz = np.interp(C0[:, 0], gx, gz) - np.interp(C0[:, 0], C0[od, 0], C0[od, 2]); q = np.exp(-((C0[:, 1] - ys) / 1.2) ** 2) * (np.abs(C0[:, 0]) < xc) * (V[:, 1] < -.5) * sm(3, .5, np.abs(C0[:, 2] - np.interp(C0[:, 0], gx, gz))); C0[:, 2] += dz * q; C[:, 2] += dz * q      # the cut runs in an even line, not in the zigzag of the faces it went through
+zs = lambda x: np.interp(x, C0[od, 0], C0[od, 2])
+def ring(a): c, s = np.cos(a), np.sin(a); x = 34 * pw(c, .93) + 2.6 * np.exp(-((s / .16) ** 2)) * np.sign(c + 1e-9); p = np.where(s > 0, 35, 34) * pw(s, .97); return np.stack([x, 40 + p * .983, 45 - p * .11 - (np.abs(x) / 33) ** 2 * 17], 1)
+def dist(A, B_): return np.sqrt(((A[:, None] - B_[None]) ** 2 * np.array([1, 1, .35])).sum(2))
+cor = np.array([[-xc, ys, zs(-xc)], [xc, ys, zs(xc)]]); num, W, bd = np.zeros_like(C), np.zeros(len(C)), np.full(len(C), 1e9); vc = dist(C0, cor)
+for s in (1, -1):
+    an = np.arccos(np.clip(t, -1, 1)); R = ring(s * an); q = np.sin(an) ** 1.5; R = R + (np.stack([0 * q, -3.5 * q, 3.5 * q], 1) if s > 0 else 0); c0 = np.stack([t * xc, np.full(len(t), ys), zs(t * xc)], 1); D = dist(C0, c0); via = (vc[:, :, None] + dist(cor, c0)[None]).min(1)
+    D = np.where((up if s > 0 else ~up)[:, None], D, np.maximum(D, via)); g = 1 / (D ** 2 + .4) ** 1.7; num += g @ (R - c0); W += g.sum(1); bd = np.minimum(bd, D.min(1))
+H, A = (14, -52), math.radians(32); cs, sn = math.cos(A), math.sin(A); ry, rz = C[:, 1] - H[0], C[:, 2] - H[1]; jw = sm(70, 40, C0[:, 1]) * sm(-60, -20, C0[:, 2]) * (1 - sm(5, -14, C0[:, 1])); F = C.copy(); F[:, 1] += (H[0] + ry * cs - rz * sn - C[:, 1]) * jw; F[:, 2] += (H[1] + rz * cs + ry * sn - C[:, 2]) * jw
+k = sm(0, np.where(up, 46, 40), bd)[:, None]; O = (C + num / W[:, None]) * (1 - k) + F * k; O = C + calm(O - C, .6 * sm(2.5, 12, bd), 16)
+roll = np.where(up, 1, 0) * sm(13, 4, bd) * sm(0, 3, bd) * sm(xc, xc * .6, np.abs(C0[:, 0])); O[:, 1] -= 1.5 * roll; O[:, 2] += 3.2 * roll; O = calm(O, .45 * sm(1, 6, bd) * sm(46, 30, bd), 3)        # the red of the upper lip turns outwards
+# the lips get an inside: three rows from the cut inwards, behind the lining of the cheek, so no corner stays open
+own = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); raw = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]); _, inv, n = np.unique(own, axis=0, return_inverse=True, return_counts=True); rim = set(rim.tolist()); edge = [tuple(e) for e, c in zip(raw, n[inv.ravel()]) if c == 1 and e[0] in rim and e[1] in rim]
+nxt = {}
+for a, b in edge: nxt.setdefault(a, []).append(b)
+loops = []
+while any(nxt.values()):
+    a = next(k for k, v in nxt.items() if v); loop = [a]
+    while nxt.get(loop[-1]): loop.append(nxt[loop[-1]].pop())
+    loops.append(loop)
+loops.sort(key=len); print('LOOPS', [(len(l), C0[l[0]].round(1).tolist(), C0[l[-1]].round(1).tolist()) for l in loops]); edge = list(zip(loops[-1], loops[-1][1:]))
+at = sorted({i for e in edge for i in e}); print('RIM points', len(at), 'edges', len(edge), 'line', ys, zs(0), zs(xc)); an_ = np.arccos(np.clip(C0[at, 0] / xc, -1, 1)) * np.where(up[at], 1, -1); place_ = {v: i for i, v in enumerate(at)}; go = np.array([place_[v] for v in loops[-1][:-1]])
+for side_ in (1, -1):                                                     # along each lip the points keep their order and an even distance, or a sliver turns over
+    w_ = np.where(np.sign(an_[go]) == side_)[0]; cutat = np.where(np.diff(w_) > 1)[0]; w_ = np.roll(w_, -(cutat[0] + 1)) if len(cutat) else w_; ids = go[w_]; v = np.sort(an_[ids]); v = .6 * v + .4 * np.linspace(v[0], v[-1], len(v)); an_[ids] = v if an_[ids[-1]] > an_[ids[0]] else v[::-1]
+q = np.where(up[at], np.sin(np.abs(an_)) ** 1.5, 0); line = ring(an_); O[at] = line + np.stack([0 * q, -3.5 * q, 3.5 * q], 1); still = np.ones(len(O)); still[at] = 0; O = calm(O, .7 * still * sm(7, 3, bd), 10); C = calm(C, .5 * still * sm(2.5, .8, bd), 3)      # an even edge, and even skin next to it
+base = len(C); num_ = {v: i for i, v in enumerate(at)}; P0 = O[at]; rad = np.stack([line[:, 0] / 36, (line[:, 1] - 40) / 37, 0 * P0[:, 0]], 1); rad /= np.linalg.norm(rad, axis=1)[:, None]; sgn = np.where(up[at], 1, -1) * sm(xc, xc * .7, np.abs(C[at, 0]))
+pc, po = [C], [O]
+for out_, deep, inn in ((-.3, .6, .8), (.3, 1.3, 2.4), (1.5, 1.7, 6)): po.append(line + rad * out_ + np.array([0, 0, -deep])); pc.append(C[at] + np.stack([0 * sgn, .25 * sgn * inn, 0 * sgn - inn], 1))
+# at the upper teeth the upper lip is held out of the way: it goes up and rolls outwards, its inside comes into view, and the skin below the nose is pushed together. The last row stays with the cheek
+hi = lerp(up, 1, sm(4, 0, bd)) * sm(-.12, .45, (O[:base, 1] - 40) / 37 / np.maximum(.2, np.hypot(O[:base, 0] / 36, (O[:base, 1] - 40) / 37))); r_ = np.stack([O[:base, 0] / 36, (O[:base, 1] - 40) / 37], 1); r_ /= np.linalg.norm(r_, axis=1)[:, None]; r_[:, 0] *= .7
+LIFT = np.concatenate([r_ * (9.5 * sm(26, 0, bd) * hi)[:, None], (hi * (5.5 * sm(10, 0, bd) + 1.5 * np.exp(-((bd - 10) / 5) ** 2)))[:, None]], 1); LIFT = calm(LIFT, sm(1, 5, bd) * .5, 4); LIFT = np.concatenate([LIFT] + [LIFT[at] * f for f in (.75, .35, 0)])
+C, O = np.concatenate(pc), np.concatenate(po); N_ = len(at); put = lambda v, r: v if r == 0 else base + (r - 1) * N_ + num_[v]; tri = T.tolist(); tuv = pu[T].tolist(); su = lambda v: .01 + .98 * (num_[v] / N_); sv = (.036, .027, .017, .006)
+for a, b in edge:
+    for r in range(3): A_, B_, C_, D_ = put(a, r), put(b, r), put(b, r + 1), put(a, r + 1); tri += [[B_, A_, D_], [B_, D_, C_]]; tuv += [[(su(b), sv[r]), (su(a), sv[r]), (su(a), sv[r + 1])], [(su(b), sv[r]), (su(a), sv[r + 1]), (su(b), sv[r + 1])]]
+tri, tuv = np.array(tri), np.array(tuv)
+def nor(P): n = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]]); q = np.zeros_like(P); [np.add.at(q, tri[:, i], n) for i in range(3)]; return q / np.maximum(1e-9, np.linalg.norm(q, axis=1))[:, None]
+k_ = np.abs(C[:base, 0]) < 12; print('NECK', [(int(y), round(float(C[:base][k_ & (np.abs(C[:base, 1] - y) < 5), 2].max(initial=-999)), 1), round(float(throat(np.array([0.]), np.array([float(y)]))[0]), 1)) for y in range(10, -140, -15)], 'source', V.min(0).round(2), V.max(0).round(2))
+nc, no = nor(C), nor(O); nl = nor(O + LIFT)
+for q in (nc, no, nl): q[base:] += (0, 0, .7); q /= np.linalg.norm(q, axis=1)[:, None]
+print('NORMALS up', (no[:base][np.abs(O[:base, 0]) < 20][:, 2]).mean())
+
+q = C[tri]; n1 = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); q = O[tri]; n2 = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]); g = (unit(n2) * unit(no[tri].sum(1))).sum(1); far_ = (tri < base).all(1); bad = np.where(far_ & (g < .1) & (bd[np.minimum(tri, base - 1)].min(1) < 15))[0]; print('FOLDED', len(bad), [(C[tri[b]].mean(0).round(1).tolist(), O[tri[b]].round(1).tolist(), round(float(g[b]), 2)) for b in bad[:6]])
+
+# ---- one small file: both places of every point, one layout, two pictures
+key = np.concatenate([tri.reshape(-1, 1), np.round(tuv.reshape(-1, 2) * 65535)], 1).astype('i8'); uq, idx = np.unique(key, axis=0, return_inverse=True); idx = idx.ravel(); p = uq[:, 0]; n8 = lambda n: np.pad(np.round(n[p] * 127).astype('i1'), ((0, 0), (0, 1)))
+tx = np.stack([uq[:, 1], 65535 - uq[:, 2]], 1).astype('<u2'); bufs = [O[p].astype('<f4'), C[p].astype('<f4'), n8(no), n8(nc), tx, idx.astype('<u2'), np.pad(np.round(np.clip(LIFT[p] / 12, -1, 1) * 127).astype('i1'), ((0, 0), (0, 1))), n8(nl)]; pics = [jpg(col, 'skin', 86), jpg(nrm, 'relief', 80)]; blob, views = b'', []
+for i, b in enumerate([b.tobytes() for b in bufs] + pics): v = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(b)}; v.update({'byteStride': 4} if i in (2, 3, 6, 7) else {}); views.append(v); blob += b + b'\0' * (-len(b) % 4)
+n = len(p); acc = lambda v, c, k, **x: dict({'bufferView': v, 'componentType': c, 'count': n, 'type': k}, **x); mn = lambda a: {'min': [float(v) for v in a.min(0)], 'max': [float(v) for v in a.max(0)]}
+doc = {'asset': {'version': '2.0', 'generator': 'model/head.py'}, 'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'mesh': 0, 'name': 'head'}], 'meshes': [{'name': 'head', 'primitives': [{'attributes': {'POSITION': 0, '_SHUTP': 1, 'NORMAL': 2, '_SHUTN': 3, 'TEXCOORD_0': 4, '_LIFT': 6, '_LIFTN': 7}, 'indices': 5, 'material': 0}]}],
+  'accessors': [acc(0, 5126, 'VEC3', **mn(bufs[0])), acc(1, 5126, 'VEC3', **mn(bufs[1])), acc(2, 5120, 'VEC3', normalized=True), acc(3, 5120, 'VEC3', normalized=True), acc(4, 5123, 'VEC2', normalized=True), {'bufferView': 5, 'componentType': 5123, 'count': len(idx), 'type': 'SCALAR'}, acc(6, 5120, 'VEC3', normalized=True), acc(7, 5120, 'VEC3', normalized=True)], 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}],
+  'images': [{'bufferView': 8, 'mimeType': 'image/jpeg'}, {'bufferView': 9, 'mimeType': 'image/jpeg'}], 'samplers': [{'magFilter': 9729, 'minFilter': 9987}], 'textures': [{'source': 0, 'sampler': 0}, {'source': 1, 'sampler': 0}], 'materials': [{'name': 'head', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': .6}, 'normalTexture': {'index': 1}}],
+  'extras': {'lips': [[round(float(x), 2), round(float(ys), 2), round(float(zs(x)), 2)] for x in np.linspace(0, xc, 9)]}}
+j = json.dumps(doc, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(OUT, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(blob), 0x004E4942) + blob)
+print('SAVED', OUT, os.path.getsize(OUT) // 1024, 'KB,', len(idx) // 3, 'faces,', n, 'points, pictures', [len(x) // 1024 for x in pics], 'KB; lips', doc['extras']['lips'][0], doc['extras']['lips'][-1])
+for name, x in zip(('skin', 'relief'), pics): open(os.path.join(os.path.dirname(OUT) if '--keep' in sys.argv else TMP, name + '.jpg'), 'wb').write(x)
+print('PICTURES in', TMP)
