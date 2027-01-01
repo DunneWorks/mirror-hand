@@ -96,10 +96,10 @@ const GRIP = [[9.3, 16.3], [17.1, 24.1], [24.9, 31.9], [32.7, 39.7]], gripRelief
   return k * (1 - Math.max(tri(x + y), tri(x - y))) * .9 + (1 - k) * (.45 + .1 * rnd2(7, Math.floor(v * 1024))); });
 const CAST = new URLSearchParams(location.search).has('plaster');
 const plaster = new T.MeshStandardMaterial({ color: 0xf1ede4, roughness: .95, metalness: 0, envMapIntensity: .22, vertexColors: true });
-const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xf7eddb, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
-const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xe07f8b, roughness: .34, metalness: 0, envMapIntensity: .42, vertexColors: true, bumpMap: gumRelief, bumpScale: .075, clearcoat: .7, clearcoatRoughness: .18 });  // gum is wet: a thin clear coat over the dimples
-const steel = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .2, metalness: 1, envMapIntensity: 1.15 });
-const grip = new T.MeshStandardMaterial({ color: 0xd4d8de, roughness: .3, metalness: 1, envMapIntensity: 1.1, bumpMap: gripRelief, bumpScale: .3 });
+const enamel = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xfbddba, roughness: .14, metalness: 0, clearcoat: .85, clearcoatRoughness: .16, envMapIntensity: .8, vertexColors: true, sheen: .35, sheenRoughness: .55, sheenColor: new T.Color(0xffe9d2) });  // the sheen is the soft glow enamel has at its edges
+const gumMat = CAST ? plaster : new T.MeshPhysicalMaterial({ color: 0xd6747a, roughness: .42, metalness: 0, envMapIntensity: .4, vertexColors: true, bumpMap: gumRelief, bumpScale: .055, clearcoat: .5, clearcoatRoughness: .3 });  // gum is wet: a thin clear coat over the dimples
+const steel = new T.MeshStandardMaterial({ color: 0x9c9c9b, roughness: .2, metalness: 1, envMapIntensity: 1.25 });
+const grip = new T.MeshStandardMaterial({ color: 0x9a9c9c, roughness: .3, metalness: 1, envMapIntensity: 1.1, bumpMap: gripRelief, bumpScale: .3 });
 const markMat = new T.MeshStandardMaterial({ color: 0x1b1922, roughness: .5, metalness: .2, envMapIntensity: .5 });
 const trayMat = new T.MeshStandardMaterial({ color: 0x5f8f8d, roughness: .42, metalness: 0, envMapIntensity: .55 });
 const rubber = new T.MeshStandardMaterial({ color: 0x8fb8c9, roughness: .7, envMapIntensity: .4 });
@@ -109,13 +109,13 @@ const RING = { probe: 0xf3f1ea, scaler: 0x6536d6, polisher: 0x4fa3b8, spray: 0x3
 const noise2 = (u, v, n) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, w = k => ((k % n) + n) % n, a = rnd2(w(i), w(j)), b = rnd2(w(i + 1), w(j)), c = rnd2(w(i), w(j + 1)), d = rnd2(w(i + 1), w(j + 1)), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; };
 const crustRelief = relief(128, 128, (u, v) => .55 * noise2(u, v, 7) + .3 * noise2(u, v, 17) + .15 * noise2(u, v, 41)), crustTone = relief(64, 64, (u, v) => .72 + .28 * noise2(u, v, 11));
 // The colour of a piece is the tint one layer of it gives the tooth below (plaque.js). Thicker means more layers, so the same beige goes to yellow-brown by itself.
-const dye = new T.MeshStandardMaterial({ color: 0xead3a0, roughness: .92, envMapIntensity: .25, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
-const dyeDeep = new T.MeshStandardMaterial({ color: 0xe6cb94, roughness: .95, envMapIntensity: .2, map: crustTone, bumpMap: crustRelief, bumpScale: .32 });   // thick, old tartar is darker
+const dye = new T.MeshStandardMaterial({ color: 0xd6a26c, roughness: 1, envMapIntensity: .3, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
+const dyeDeep = new T.MeshStandardMaterial({ color: 0xbf8550, roughness: 1, envMapIntensity: .3, map: crustTone, bumpMap: crustRelief, bumpScale: .32 });   // thick, old tartar is darker
 const dyeHot = new T.MeshStandardMaterial({ color: 0xb67a42, roughness: .7, envMapIntensity: .4, map: crustTone, bumpMap: crustRelief, bumpScale: .22 });
 const bloodMat = new T.MeshPhysicalMaterial({ color: 0x8f1320, roughness: .14, metalness: 0, clearcoat: 1, clearcoatRoughness: .08, envMapIntensity: .9 }), beadGeo = new T.SphereGeometry(1, 14, 10);
 const mistMat = new T.MeshBasicMaterial({ color: 0xd8ecff, transparent: true, opacity: .4, depthWrite: false, side: T.DoubleSide });
 const stainMat = new T.MeshStandardMaterial({ color: 0xd2baa6, roughness: 1, envMapIntensity: .2 });   // a faint, greyish tea film, much paler than the yellow tartar: a first tester took an earlier stain for tartar and kept scraping it
-const grit = new T.MeshStandardMaterial({ color: 0xa9946a, roughness: 1, envMapIntensity: .2, side: T.DoubleSide });   // crumbs, and a piece on its way out: broken tartar, solid
+const grit = new T.MeshStandardMaterial({ color: 0xb9905f, roughness: 1, envMapIntensity: .2, side: T.DoubleSide });   // crumbs, and a piece on its way out: broken tartar, solid
 const add = (geo, mat, parent) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; (parent || scene).add(m); return m; };
 const tube = (pts, rad, seg) => new T.TubeGeometry(pts.length > 2 ? new T.CatmullRomCurve3(pts) : new T.LineCurve3(pts[0], pts[1]), seg || 40, rad, 12, false);
 
@@ -133,7 +133,7 @@ const MATS = { enamel, gum: gumMat, plaster, steel, rubber, ring: rubber, grip, 
 // It is kept friendly on purpose: two clean jaws in soft pink, as a teaching model with two jaws has, and a calm tongue. No cheeks, no lips, nothing dark.
 // Add ?model to the address for the plaster model of the lower jaw alone, as the game looked before.
 const REAL = !CAST && !new URLSearchParams(location.search).has('model');
-const bodyMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .42, metalness: 0, clearcoat: .45, clearcoatRoughness: .2, envMapIntensity: .5, vertexColors: true });  // its two colours, pink body and white foot, are in the model
+const bodyMat = new T.MeshPhysicalMaterial({ color: 0xf6dcd6, roughness: .42, metalness: 0, clearcoat: .45, clearcoatRoughness: .2, envMapIntensity: .5, vertexColors: true });  // its two colours, pink body and white foot, are in the model
 const tongueMat = new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .5, metalness: 0, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .45, vertexColors: true, bumpMap: relief(128, 128, (u, v) => .5 + .6 * (noise2(u, v, 16) - .5) + .3 * (noise2(u, v, 37) - .5)), bumpScale: .05 });   // the tongue is softly uneven all over. With the dimples of the gum it had a rough patch with a hard edge
 // Light goes a little way into gum and enamel before it comes back, so there is no hard line between the lit side and the dark side, and on gum that soft edge is red.
 // This moves the light around the edge by that much for each colour. It costs a phone almost nothing.
@@ -179,12 +179,13 @@ function onSurface(side, s, y, lift) { const a = arch(s), q = (depthAt(side, s, 
 
 // ---- teeth are not one colour: warmer at the neck by the gum, and a little grey and glassy at the biting edge. Painted once onto each tooth.
 if (!CAST) { const line = []; for (let k = 0; k < NS; k++) line.push(arch(S0 + k * DS));
-  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2);
+  for (const name in made) { if (!name.startsWith('tooth')) continue; const tg = made[name].geometry, P = tg.attributes.position, C = tg.attributes.color; if (!C) continue; const cs = C.itemSize, ca = C.array, uv = new Float32Array(P.count * 2), own = .965 + .035 * rnd2(+name.slice(-2), 5), most = C.normalized ? { Uint8Array: 255, Uint16Array: 65535 }[ca.constructor.name] || 1 : 1;
     for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); let best = 0, bd = 1e9; for (let k = 0; k < NS; k++) { const d = (line[k].x - x) ** 2 + (line[k].z - z) ** 2; if (d < bd) { bd = d; best = k; } }
       const a = line[best], side = (x - a.x) * a.nx + (z - a.z) * a.nz > 0 ? 1 : 0, sAt = S0 + best * DS, g0 = gumAt(side, sAt), h = clamp((y - g0) / Math.max(1, topAt(side, sAt) - g0), 0, 1.2), neck = 1 - sm(.02, .55, h), edge = sm(.7, 1, h), b = line[Math.min(NS - 1, best + 1)], c0 = line[Math.max(0, best - 1)], tl = Math.hypot(b.x - c0.x, b.z - c0.z) || 1;
       // where the relief lies on this tooth: along the arch, and up the wall and on across the biting edge
       uv[i * 2] = (sAt + ((x - a.x) * (b.x - c0.x) + (z - a.z) * (b.z - c0.z)) / tl) / 12; uv[i * 2 + 1] = (y - Math.abs((x - a.x) * a.nx + (z - a.z) * a.nz)) / 12;
-      ca[i * cs] *= 1 - .02 * neck - .07 * edge; ca[i * cs + 1] *= 1 - .08 * neck - .055 * edge; ca[i * cs + 2] *= 1 - .22 * neck - .01 * edge; }
+      // the model paints a cold grey rim; here it becomes the thin, glassy, still warm edge of a real tooth. And no two teeth have quite the same white
+      ca[i * cs] = Math.min(most, ca[i * cs] * own * (1 - .02 * neck + .07 * edge)); ca[i * cs + 1] = Math.min(most, ca[i * cs + 1] * own * (1 - .075 * neck + .015 * edge)); ca[i * cs + 2] *= own * own * (1 - .20 * neck - .09 * edge); }
     C.needsUpdate = true; tg.setAttribute('uv', new T.BufferAttribute(uv, 2)); } }
 
 // ---- sore gum is painted onto the gum itself: redder and a little swollen along the gum line, next to tartar that stayed on.
@@ -197,10 +198,10 @@ function paintGum() {
   const pos = gPos.array, col = gCol.array, nor = gNor.array, cs = gCol.itemSize; pos.set(gum0.pos); col.set(gum0.col);
   const zones = sore.concat(red, nicked).filter(z => z.k > 0);
   if (zones.length) for (let i = 0; i < gInfo.length; i++) { const g = gInfo[i]; let w = 0;
-    for (const z of zones) if (z.pl.side === g.side) w = Math.max(w, z.k * sm(z.a - 1.6, z.a + .4, g.s) * (1 - sm(z.b - .4, z.b + 1.6, g.s)));
-    w *= 1 - sm(.3, 3.6, g.d); if (w <= 0) continue;
-    col[i * cs] *= 1 - .2 * w; col[i * cs + 1] *= 1 - .8 * w; col[i * cs + 2] *= 1 - .7 * w;
-    pos[i * 3] += nor[i * 3] * .5 * w; pos[i * 3 + 1] += nor[i * 3 + 1] * .5 * w; pos[i * 3 + 2] += nor[i * 3 + 2] * .5 * w; }
+    for (const z of zones) if (z.pl.side === g.side) w = Math.max(w, z.k * sm(z.a - 2.8, z.a + 1.4, g.s) * (1 - sm(z.b - 1.4, z.b + 2.8, g.s)));
+    w *= 1 - sm(.6, 5.2, g.d); if (w <= 0) continue;
+    col[i * cs] *= 1 - .1 * w; col[i * cs + 1] *= 1 - .62 * w; col[i * cs + 2] *= 1 - .58 * w;
+    pos[i * 3] += nor[i * 3] * .62 * w; pos[i * 3 + 1] += nor[i * 3 + 1] * .62 * w; pos[i * 3 + 2] += nor[i * 3 + 2] * .62 * w; }
   gPos.needsUpdate = gCol.needsUpdate = true;
 }
 
@@ -220,7 +221,7 @@ const rt = new T.WebGLRenderTarget(768, 768, { samples: 4 }); rt.texture.encodin
 const glassMat = new T.ShaderMaterial({ uniforms: { map: { value: rt.texture }, vp: { value: new T.Matrix4() }, fog: { value: 0 } },  // each point of the glass shows what the camera behind the mirror sees through that point
   vertexShader: 'uniform mat4 vp; varying vec4 vq; varying vec2 vl;\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.0); vq = vp * w; vl = position.xy; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: 'uniform sampler2D map; uniform float fog; varying vec4 vq; varying vec2 vl;\nfloat h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }\nvoid main() { vec3 c = texture2D(map, vq.xy / vq.w * .5 + .5).rgb * vec3(1.1, 1.105, 1.1);\n  float spots = smoothstep(.5, .72, n(vl * .8) * .7 + n(vl * 2.6) * .3); c = mix(c, vec3(.72, .74, .82), clamp(fog * (.3 + .65 * spots), 0., .9));\n  gl_FragColor = vec4(c, 1.0);\n#include <encodings_fragment>\n}' });
-{ const glass = new T.Mesh(new T.CircleGeometry(R, 72), glassMat); glass.position.z = .05; disc.add(glass); made.mirror_frame.material = steel.clone(); Object.assign(made.mirror_frame.material, { roughness: .26, envMapIntensity: 1.7 }); disc.add(made.mirror_frame, made.mirror_handle); }  // the frame and handle come from the model file; the glass is drawn here
+{ const glass = new T.Mesh(new T.CircleGeometry(R, 72), glassMat); glass.position.z = .05; disc.add(glass); made.mirror_frame.material = steel.clone(); Object.assign(made.mirror_frame.material, { roughness: .17, envMapIntensity: 1.45 }); disc.add(made.mirror_frame, made.mirror_handle); }  // the frame and handle come from the model file; the glass is drawn here
 const M = V(), N = V(0, 0, 1), glassPlane = new T.Plane(), cut = new T.Vector4(), cutQ = new T.Vector4();
 
 // ---- the three tools. The tip is the point you steer; the rest moves with it. Each has a shape for reaching over the teeth and one for the outside.
@@ -320,7 +321,7 @@ let chips = [], flying = [], crumbs = [], washed = [], sore = [], red = [], nick
 // A ledge runs along the gum line of the back teeth and behind the lower front teeth, where it builds up most: wide, dark and thick. It comes off in two goes.
 const FORMS = { '': [1.22, .9, .42], wedge: [.86, 1.22, .46], ledge: [2.15, .78, .7], thin: [1.75, .66, .42] };
 // every piece is grown on the spot where it lies (plaque.js): it follows the tooth, fills the gap, ends at the gum and thins out at its edge
-const plaque = makePlaque(T, { onSurface, depthAt, gumAt, topAt }); [dye, dyeDeep, dyeHot, stainMat].forEach(plaque.soft);
+const plaque = makePlaque(T, { onSurface, depthAt, gumAt, topAt }); [dye, dyeDeep, dyeHot].forEach(plaque.crust); plaque.soft(stainMat);
 const size = (c, k) => c.mesh.scale.setScalar(k), grownAs = (c, f) => ({ side: c.pl.side, s: c.s, y: c.y, r: c.r * f, form: c.form, layers: c.layers, home: c.home, quat: c.quat });
 function grow(c, f) { if (c.mesh.geometry !== lumpGeo) c.mesh.geometry.dispose(); c.mesh.geometry = plaque.shape(grownAs(c, f || 1)); }
 function film(c, f) { if (c.stain.geometry !== lumpGeo) c.stain.geometry.dispose(); c.stain.geometry = plaque.film(grownAs(c, f)); c.filmAt = f; }   // made only once a piece has come off

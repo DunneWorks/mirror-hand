@@ -7,7 +7,8 @@
    So every piece is grown on the spot where it lies. A patch of points is laid over the real surface of the tooth and follows the gum.
    It reaches down to the gum, bridges a gap between two teeth instead of dropping into it, and stays off the point of gum in between.
 
-   It has no colour of its own that covers the tooth. It tints what lies below it, like tea on a cup: the picture of the tooth is
+   Since version 25 the tartar itself is a solid, dry crust with a broken edge (crust, below). What follows is true for the faint stain it leaves behind (soft).
+   The stain has no colour of its own that covers the tooth. It tints what lies below it, like tea on a cup: the picture of the tooth is
    multiplied by the tint, so the shine and the shadow of the enamel stay visible. The material's colour is what one layer does to white
    enamel. More layers go deeper by themselves, so one beige gives both the pale film and the brown crust.
    Because of that a piece only works on top of something light. A piece that flies off needs a solid material.
@@ -28,10 +29,10 @@ window.makePlaque = (T, on) => {
   // Half the width and half the height up to where the edge has faded, and the thickness, all for a piece of size 1.
   // follow: how much a piece bends along with the gum line. rough: how ragged its outline is.
   const KIND = {
-    '':    { w: 2.00, h: 1.62, t: .10, follow: .45, rough: 1.35, n: 28 },
-    wedge: { w: 1.35, h: 1.85, t: .20, follow: .30, rough: 1.2, n: 28 },
-    ledge: { w: 2.95, h: 1.12, t: .50, follow: .95, rough: 1, n: 35 },
-    thin:  { w: 2.75, h: 1.05, t: .22, follow: .95, rough: 1, n: 35 },
+    '':    { w: 2.00, h: 1.62, t: .24, follow: .45, rough: 1.35, n: 28 },
+    wedge: { w: 1.35, h: 1.85, t: .32, follow: .30, rough: 1.2, n: 28 },
+    ledge: { w: 2.95, h: 1.12, t: .62, follow: .95, rough: 1, n: 35 },
+    thin:  { w: 2.75, h: 1.05, t: .36, follow: .95, rough: 1, n: 35 },
   };
   const RHO = [0, .36, .64, .85, 1];       // the rings of points, closer together toward the edge, where the thickness changes fastest
 
@@ -92,5 +93,24 @@ window.makePlaque = (T, on) => {
       gl_FragColor = vec4( exp( - swallow * amount - vec3( .07, .13, .16 ) * thick * cover * ( .5 + ( 1. - mid ) ) ) * clamp( 1. + relief * .85 * ( .3 + thick ) * cover, .74, 1. ), 1. );`); };
     m.customProgramCacheKey = () => 'plaque'; m.needsUpdate = true; return m;
   }
-  return { shape: o => build(o, false), film: o => build(o, true), soft };
+  // Tartar is a dry crust that lies on the tooth, with a broken edge you could hook a nail under. So it has a solid colour of its own here, pale and chalky on top,
+  // browner in the pits and down at the gum, and the light is worked out on its bumps and along its edge. Around it a thin film thins out over the tooth.
+  function crust(m) {
+    m.map = grainMap(); m.vertexColors = true; m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4; m.side = T.FrontSide;
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader
+      .replace('#include <bumpmap_pars_fragment>', `#include <bumpmap_pars_fragment>
+      // how high the crust stands at a spot: the broken edge first, then lumps, then grit. x is the height, y how closed it is, z the pits
+      vec3 crustAt( vec2 uv, vec4 c ) { float big = texture2D( map, uv * .8 + .17 ).a, mid = texture2D( map, uv * 2.1 ).a, tiny = texture2D( map, uv * 6.3 + .31 ).a;
+        float m = big * .5 + mid * .34 + tiny * .16, shut = smoothstep( .30, .44, c.a * 1.15 - .75 * ( m - .5 ) + .16 * c.g * c.a + .3 * c.r );
+        return vec3( shut * ( .42 + .5 * big + .42 * mid + .2 * tiny ), shut, m ); }`)
+      .replace('#include <map_fragment>', '').replace('#include <color_fragment>', `vec3 crustHere = crustAt( vUv, vColor );
+      float film = .34 * smoothstep( .02, .6, vColor.a ), age = clamp( .25 + .45 * vColor.g + .5 * vColor.r, 0., 1. );
+      vec3 chalk = mix( diffuseColor.rgb, vec3( .74, .53, .34 ), .5 * smoothstep( .45, .7, crustHere.z ) ), pit = diffuseColor.rgb * vec3( .52, .40, .27 );
+      diffuseColor.rgb = mix( chalk, pit, clamp( age * ( 1.15 - 1.5 * crustHere.z ) + .10 * vColor.g, 0., .85 ) );
+      diffuseColor.a = max( film, crustHere.y * .97 );`)
+      .replace('#include <normal_fragment_maps>', `{ vec2 ux = dFdx( vUv ), uy = dFdy( vUv ); vec4 cx = dFdx( vColor ), cy = dFdy( vColor );
+        normal = perturbNormalArb( - vViewPosition, normal, vec2( crustAt( vUv + ux, vColor + cx ).x - crustHere.x, crustAt( vUv + uy, vColor + cy ).x - crustHere.x ) * .30, faceDirection ); }`); };
+    m.customProgramCacheKey = () => 'crust'; m.needsUpdate = true; return m;
+  }
+  return { shape: o => build(o, false), film: o => build(o, true), soft, crust };
 };
