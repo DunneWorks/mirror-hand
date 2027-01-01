@@ -277,8 +277,8 @@ def build_floor():
     for i in range(NZ + 1):
         z = lerp(-47, zf + 1, i / NZ); behind = sm(ez + 4, ez - 7, z); half = lerp(w(clamp(z, zb, zf)) + 3.0, 37.0, sm(ez + 3, ez - 9, z)); pts, tints = [], []
         for j in range(NU + 1):
-            u = lerp(-1, 1, j / NU); x = u * half; pad = exp(-((abs(x) - abs(ex)) / 7.5) ** 2) * sm(ez - 15, ez - 4, z) * behind
-            y = 2.2 + 1.8 * (1 - u * u) + 1.1 * exp(-(x / 2.2) ** 2) * sm(-30, -10, z) + 8.0 * pad + 2.5 * sm(ez - 2, ez - 16, z) - 3.0 * (u * u) ** 3 * behind
+            u = lerp(-1, 1, j / NU); x = u * half; pad = exp(-((abs(x) - abs(ex) + 1.5) / 7.5) ** 2) * sm(ez - 24, ez - 3, z) * behind
+            y = 2.2 + 1.8 * (1 - u * u) + 1.1 * exp(-(x / 2.2) ** 2) * sm(-30, -10, z) + 6.6 * pad - 9.0 * sm(abs(ex) + 1, abs(ex) + 9, abs(x)) * behind + 2.5 * sm(ez - 2, ez - 16, z) - 3.0 * (u * u) ** 3 * behind
             pts.append((x, y, z)); tints.append(light(lerp3((.94, .68, .68), (.55, .345, .355), sm(4, -42, z))))
         idx.append(P.ring(pts, tints, [(q[0] / 14, q[2] / 14) for q in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
