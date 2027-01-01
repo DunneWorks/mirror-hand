@@ -52,19 +52,34 @@ def shell(t, k):
     if s > 0: y += 15.0 * (1 - abs(x) / wide) ** .7 * sm(30, 12, z) * sm(-40, -24, z)      # above the palate it makes room: the palate is a piece of its own
     j = sm(0, .16, k); x, y = lerp(L[0], x, j), lerp(L[1], y, j)
     e = sm(.84, 1.0, k); q = math.sqrt(max(0.0, 1 - e * e)); x *= q; y = lerp(21.0, y, q)   # and closes in a round end
-    return (x, y, z)
+    return (x, y, z - 24.0 * sm(-27, -40, z) * exp(-((x / 15.0) ** 2 + ((y - 17.0) / 14.0) ** 2) ** 1.4))   # which opens in the middle: the way down the throat. With a flat wall there the tongue ended like a plate on a shelf
 
 
 def build_cheek():
-    P = Part('cheek', 'cheek'); NT, NK = 120, 54; idx = []
+    P = Part('cheek', 'cheek'); NT, NK = 120, 66; idx = []
     for j in range(NK + 1):
         k = j / NK; pts = [shell(2 * pi * i / NT, k) for i in range(NT)]; deep = sm(14, -36, pts[0][2])
-        idx.append(P.ring(pts, [light(lerp3((.95, .70, .69), (.55, .345, .355), deep))] * NT, [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
+        idx.append(P.ring(pts, [light(lerp3(lerp3((.95, .70, .69), (.55, .345, .355), deep), (.30, .145, .15), sm(-42, -60, p[2]))) for p in pts], [((p[1] + .7 * p[0]) / 14, (p[2] + .7 * p[0]) / 14) for p in pts]))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NT)
     face(P, (0, 30, 10)); return P
 
 
 # ---- the palate, in the upper jaw's own space: a vault between the teeth, with the soft ridges behind the front teeth and the line down the middle
+def build_veil():
+    """The soft palate: it hangs from the back edge of the hard palate, arches over the tongue and has the little drop in the middle. Kept plain and soft; it is there so the palate does not end in a cut edge."""
+    w, zb, zf = M.inner_width(); P = Part('veil', 'palate'); NU, NV = 72, 22; idx = []; Z0 = zb - 12.0; half = w(zb) + 1.2
+    for i in range(NV + 1):
+        v = i / (NV - 3); roll = clamp((v - 1) * (NV - 3) / 3, 0, 1); v = min(v, 1.0); pts, tints, uvs = [], [], []
+        for j in range(NU + 1):
+            u = lerp(-1, 1, j / NU); a = abs(u); x = u * half; x0, y0, z0 = M.up((x, .5 - 9.7 * max(0.0, 1 - a ** 2.6) ** .8, Z0 + 2.5))
+            drop = exp(-(abs(x) / 3.1) ** 2.6); edge = lerp(28.0, 3.0, a ** 2.3) - 9.5 * drop; back = -43.5 + 5.0 * a ** 2
+            y = lerp(y0, edge, v) + 1.2 * roll; z = lerp(z0, back, sm(0, 1, v) * .6 + .4 * v) + 1.7 * drop * sm(.55, .9, v) * (1 - roll) - 3.2 * roll
+            far = sm(.5, .95, a); pts.append((x * (1 + .22 * far), y, z - 7.0 * far)); tints.append(light(lerp3(lerp3((.66, .39, .385), (.80, .47, .47), drop * sm(.5, .9, v)), (.44, .235, .24), clamp(.8 * roll + far, 0, 1)))); uvs.append((x / 14, y / 14))
+        idx.append(P.ring(pts, tints, uvs))
+    for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
+    face(P, (0, 20, 60)); return P
+
+
 def build_palate():
     w, zb, zf = M.inner_width(); P = Part('palate', 'palate'); NU, NZ = 56, 76; idx = []; Z0, Z1 = zb - 12.0, zf + 1.0
     for i in range(NZ + 1):
@@ -101,11 +116,11 @@ def build_fold(upper=True):
 # ---- the tongue: a muscle, not a plank. It has a narrow rounded tip behind the lower front teeth, is widest between the molars, arches up in the middle
 # and falls away into the throat. It lies a little to one side, as nobody holds it perfectly straight
 def build_tongue():
-    w, zb, zf = M.inner_width(); P = Part('tongue', 'tongue'); NU, NZ = 64, 96; idx = []; Z0, Z1 = -46.0, zf - 5.0; L = Z1 - Z0
-    arch_of = through([(0, 4.6), (.06, 6.4), (.18, 8.2), (.33, 11.0), (.48, 13.6), (.6, 14.0), (.72, 11.6), (.86, 6.4), (1, 1.2)])      # how high the back of it lies, from the tip to the throat
+    w, zb, zf = M.inner_width(); P = Part('tongue', 'tongue'); NU, NZ = 64, 96; idx = []; Z0, Z1 = -60.0, zf - 5.0; L = Z1 + 46.0
+    arch_of = through([(0, 4.6), (.06, 6.4), (.18, 8.2), (.33, 11.0), (.48, 13.6), (.6, 14.2), (.72, 13.2), (.86, 10.6), (1, 6.4), (1.18, -3.0)])      # how high the back of it lies, from the tip to the throat
     for i in range(NZ + 1):
         q = (i / NZ) ** .999; z = lerp(Z0, Z1, 1 - (1 - q) ** 1.35); front = Z1 - z; f = front / L                          # more rows towards the tip, where it bends most
-        round_ = (1 - (1 - clamp(front / 27, 0, 1)) ** 2.25) ** .62; half = max(.25, (min(w(clamp(z, zb, zf)), 19.6) - 1.5) * round_ * (1 - .16 * sm(.5, 1, f)))
+        round_ = (1 - (1 - clamp(front / 27, 0, 1)) ** 2.25) ** .62; half = max(.25, (min(w(clamp(z, zb, zf)), 19.6) - 1.5) * round_ * (1 - .05 * sm(.45, .7, f) + .16 * sm(.72, 1, f)))
         high = arch_of(f) * math.sqrt(1 - (1 - clamp(front / 6.5, 0, 1)) ** 2) + .25; lean = 1.3 * sm(6, 34, front) * sin(front * .047); mid = .035 * sin(z * .13) + .02 * sin(z * .31); pts, tints, uvs = [], [], []
         for j in range(NU + 1):
             u = lerp(-1, 1, j / NU); a = abs(u); dome = max(0.0, 1 - a ** 2.25) ** .56
@@ -113,7 +128,7 @@ def build_tongue():
             edge = sm(.66, .9, a) * (1 - sm(.96, 1, a)) * sm(10, 22, front); wave = .34 * sin(z * .23 + u * 2.6) * (1 - a) + .24 * sin(z * .13 - u * 4.4) + .26 * sin(z * .78 + (1 if u > 0 else 0)) * edge      # never even; the teeth leave soft dents along its edge
             y = -.6 + high * dome - groove * min(1, high / 8) + wave * min(1, dome * 2) * min(1, high / 6)
             coat = sm(.25, .6, f) * (1 - sm(.1, .75, a)) * .5; rim = lerp3((.80, .44, .47), (.93, .64, .64), dome ** 1.5); col = lerp3(rim, (.95, .78, .75), coat); col = lerp3(col, (.93, .58, .59), .55 * (1 - sm(4, 20, front)))      # pinker at the tip and the edges, paler on its back
-            shade = lerp(1, .58, sm(-6, -37, z)) * (1 - .1 * exp(-((u - mid) / .07) ** 2) * deep)
+            shade = lerp(1, .58, sm(-6, -37, z)) * lerp(1, .55, sm(-38, -56, z)) * (1 - .1 * exp(-((u - mid) / .07) ** 2) * deep)
             pts.append((u * half + lean, y, z)); tints.append(light(tuple(v * shade for v in col))); uvs.append((z / 14, u * half / 14))
         idx.append(P.ring(pts, tints, uvs))
     for a, b in zip(idx, idx[1:]): P.skin(a, b, NU + 1, closed=False)
@@ -350,7 +365,7 @@ def main():
     rng = random.Random(1907); lower = [B.build_tooth(t, i, rng) for i, t in enumerate(B.TEETH)] + [B.build_gum()]
     around = [build_cheek(), build_floor(), build_tongue(), build_face(), build_rest()] + build_glasses() + build_bib() + [build_seat()]
     B.set_curve(M.UP_RX, M.UP_RZ); B.set_teeth(M.UP_HALF); rng = random.Random(2203)
-    upper = [B.build_tooth(t, i, rng, name='up_tooth_%02d') for i, t in enumerate(B.TEETH)] + [B.build_gum(name='up_gum')]; sides = B.measure(upper); palate = build_palate(); fold = build_fold()
+    upper = [B.build_tooth(t, i, rng, name='up_tooth_%02d') for i, t in enumerate(B.TEETH)] + [B.build_gum(name='up_gum')]; sides = B.measure(upper); palate = build_palate(); fold = build_fold(); veil = build_veil()
     with open(os.path.join(HERE, 'upper.js'), 'w') as f:
         f.write('// Written by model/chair.py. Where the surface of the upper teeth is, measured from the model, in the upper jaw\'s own space (built like a lower jaw).\n')
         f.write('window.JAW_UP = ' + json.dumps(dict(rx=M.UP_RX, rz=M.UP_RZ, turn=dict(y=M.YC, hy=M.HY, hz=M.HZ, open=M.OPEN), sides=sides, teeth=[dict(kind=t['kind'], s=round(t['s'], 3), w=t['w']) for t in B.TEETH]), separators=(',', ':')) + ';\n')
@@ -358,13 +373,13 @@ def main():
     # the soft shadow is worked out with everything where it is in the open mouth; the upper pieces are turned over for that and keep only the result
     turned = []
     for p in upper: q = Part(p.name, p.mat, kind=p.kind, sharp=p.sharp); q.v = [M.up(v) for v in p.v]; q.f = [tuple(reversed(f)) for f in p.f]; q.tint = p.tint; q.uv = p.uv; turned.append(q)
-    B.paint_shadow(lower + turned + around[:4] + [fold, low], reach=17.0, rays=36, floor=.5, only=turned + around[:3] + [fold, low])   # light goes far into soft tissue, so nothing in a mouth is as dark as in a box of the same shape
+    B.paint_shadow(lower + turned + around[:4] + [fold, low, veil], reach=17.0, rays=36, floor=.5, only=turned + around[:3] + [fold, low, veil])   # light goes far into soft tissue, so nothing in a mouth is as dark as in a box of the same shape
     B.paint_shadow(around[:6] + around[7:], reach=30.0, rays=44, floor=.36, only=around[3:5] + around[7:8] + around[9:10])
     for p in around[5:7] + around[8:9]: p.ao = [1.0] * len(p.v)
-    for p in around[:5] + [fold, low, around[7], around[9]]: even(p)
+    for p in around[:5] + [fold, low, veil, around[7], around[9]]: even(p)
     even(turned[-1])
     for p, q in zip(upper, turned): p.ao = q.ao
-    around += [fold, low]; parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
+    around += [fold, low, veil]; parts = upper + around; print('built', sum(len(p.v) for p in parts), 'points in', round(time.time() - T0, 1), 's'); sys.stdout.flush()
     mats = {n: bpy.data.materials.new(n) for n in {p.mat for p in parts}}; B.to_blender(parts, mats)
     bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'chair.glb'), export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_texcoords=True,
                               export_cameras=False, export_lights=False, export_animations=False, export_skins=False, export_morph=False)
