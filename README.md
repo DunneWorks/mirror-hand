@@ -117,6 +117,10 @@ Since version 61 her face gets most of the skin picture: the neck used to take h
 
 Since version 62 a lifted lip meets the skin under the nose without a line. The push of the lift (`LIFT` in `model/head.py`) fades over the distance the skin has with the mouth open (`uo`); before, the skin turned over on itself there. The slit between gum and lip is a deep red instead of black (`vLip` in the cheek lining, `lipHere` in `putHead`), for Anna only. Her hair stays flat on purpose: on every screen tried, the picture ends at her forehead.
 
+## How a tool is held
+
+Since version 63 the tools move like something in a hand. Before, the game decided in every picture which way round a tool is held, so in two places the handle jumped by ninety degrees in the middle of a stroke, and nearly every swipe to other teeth turned it by 30 to 83 degrees at once. Now that is settled once for each group of teeth (`pl.flip`), the turn is kept as the player sees it (`HAND.rel`), and on the way to other teeth the handle turns in one even move. Where another shape is needed, the working end changes halfway while the handle stays put. Cup and nozzle are round, so they turn on the tooth until they face it and the handle still comes from the right. Check with `shots/steady.js`: `steady()`, `passing()`, `finger()`, `facing()`. On the last run no picture turned a handle by more than about 4 degrees.
+
 ## The bridge in Anna's first visit (since version 57)
 
 Behind Anna's lower front teeth the tartar has grown into one thick piece across several teeth (`bridge` in `CASES`, `layBridge`, `bigWork`). It is part of a normal visit: each chunk counts, leaves crumbs, a rough patch or a small bit, and is rinsed and polished like everything else. `?big` opens that first visit from its beginning and keeps it in the browser tab only, so nothing saved is touched.
