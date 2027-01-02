@@ -121,6 +121,30 @@ Since version 62 a lifted lip meets the skin under the nose without a line. The 
 
 Since version 63 the tools move like something in a hand. Before, the game decided in every picture which way round a tool is held, so in two places the handle jumped by ninety degrees in the middle of a stroke, and nearly every swipe to other teeth turned it by 30 to 83 degrees at once. Now that is settled once for each group of teeth (`pl.flip`), the turn is kept as the player sees it (`HAND.rel`), and on the way to other teeth the handle turns in one even move. Where another shape is needed, the working end changes halfway while the handle stays put. Cup and nozzle are round, so they turn on the tooth until they face it and the handle still comes from the right. Check with `shots/steady.js`: `steady()`, `passing()`, `finger()`, `facing()`. On the last run no picture turned a handle by more than about 4 degrees.
 
+Since version 64 no part of a tool goes through a tooth or vanishes in the cheek. Sean had seen the scaler handle run straight through the front teeth. Three things keep it out:
+
+- `WAYS` says for each of the twelve groups, at seven spots along the row, how thin tools (probe, scaler) and round ones (spray, polisher) are held. The table was found by `shots/clear.js`, which tries about 180 holds per spot against the teeth of all mouths and, with `shots/skin.js` loaded, against lip and cheek too. If the mouth, the camera or a tool changes shape, run it again.
+- On the way in, out and across, a tool or the mirror first rises over the biting edge, then comes towards you, then goes sideways (`carry`, `settle`, `settleMirror`). Whatever interrupts a move, the hand goes on from where you last saw it.
+- `clearOf` looks at every picture of a move. If a point would be inside a tooth, the tool is held closer to you until it is clear. The tip is only let off while it is on the tooth it works on.
+
+## Checks before every new version
+
+Sean asked for this in January 2027: "audit and regress everything so that there are no oddnesses". Open the game on the local server, load `shots/load.js`, then `await sc('<file>')`. The files are not in git.
+
+| What | How | Good is |
+|---|---|---|
+| Tools and mirror through teeth | `pierce.js`: `pierceFast(patient)`, `pierceMoving()` | clear |
+| Tools hidden in lip or cheek | `skin.js`: `hidden12(patient)` | a few percent, and only at the corner of the mouth (last run: 18 at most) |
+| Somebody tapping about at random | `odd.js`: `odds([[patient, seed], ...])` | nothing odd |
+| Jumps and turns | `steady.js`, `motion.js` | `passing()` at most 4 degrees |
+| Swipes of a real thumb | `sloppy.js` | yes everywhere; run it twice, the browser's timer can spoil a flick |
+| Every screen, nothing cut off or covered | `layout.js` at 412x915, 360x640, 915x412, 1280x800 | fine |
+| All patients, practice rounds, ten days | `all.js` (from `class.html`), `rounds.js`, `days.js` | 100, no errors |
+| Closing and opening again, report card, class page | `reopen.js`, `card-test.js`, `class-test.js` | same place, no errors |
+| Speed on a weak phone | `heavy-anna.js` (from `class.html`) | lighter than version 42 |
+
+Known and left: when somebody taps very fast, a tool can brush the mirror in mid-air for a picture or two, and the mirror can skip once. None of this was tried on a real phone.
+
 ## The bridge in Anna's first visit (since version 57)
 
 Behind Anna's lower front teeth the tartar has grown into one thick piece across several teeth (`bridge` in `CASES`, `layBridge`, `bigWork`). It is part of a normal visit: each chunk counts, leaves crumbs, a rough patch or a small bit, and is rinsed and polished like everything else. `?big` opens that first visit from its beginning and keeps it in the browser tab only, so nothing saved is touched.

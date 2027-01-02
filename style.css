@@ -146,6 +146,7 @@ body.intro .top, body.intro #hint { display: none; }
 /* the eight patients as short marks: green where the mouth is healthy, violet where you are in the middle of their visits, dark and taller where you are now */
 #ticks { display: flex; justify-content: center; }
 #ticks button { width: 29px; height: 30px; padding: 0 3.5px; background: none; display: grid; align-items: center; }
+#ticks button { position: relative; } #ticks button::after { content: ""; position: absolute; inset: -9px 0; }   /* a thumb needs more room than the mark shows */
 #ticks button i { display: block; height: 4px; border-radius: 2px; background: rgba(18, 48, 47, .24); transition: height .18s, background .18s; }
 #ticks button.work i { background: var(--dye); }
 #ticks button.ok i { background: #1f8f6d; }
